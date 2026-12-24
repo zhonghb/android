@@ -48,6 +48,7 @@ data class NewSessionTarget(
     val draft: String = "",
     val sharedFiles: List<SharedFile> = emptyList(),
     val noProject: Boolean = false,
+    val initialWorkflow: Boolean = false,
 )
 
 /** A file shared from another app, copied into the app's cache while the grant to read it lasted. */
@@ -139,6 +140,8 @@ sealed interface AppRoute {
     @Serializable data class Task(val ref: TaskRef) : AppRoute
     @Serializable data class TaskDocument(val ref: TaskRef, val roundId: String) : AppRoute
     @Serializable data object Search : AppRoute
+    @Serializable data object ProjectsTree : AppRoute
+    @Serializable data object ArtifactsList : AppRoute
     @Serializable data object Overview : AppRoute
     @Serializable data class OverviewDetail(val hostId: String, val parentId: String) : AppRoute
     @Serializable data class NewSession(val target: NewSessionTarget = NewSessionTarget()) : AppRoute

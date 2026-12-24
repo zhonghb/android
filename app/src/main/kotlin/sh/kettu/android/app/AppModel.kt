@@ -204,6 +204,7 @@ data class AppUiState(
     val appearance: AppearanceMode = AppearanceMode.System,
     val textSizeStep: TextSizeStep? = null,
     val showTabBarLabels: Boolean = false,
+    val useStarryLauncher: Boolean = true,
     val language: String = "system",
     val languageVersion: Int = 0,
     val appIcon: KettuAppIcon = KettuAppIcon.Default,
@@ -538,6 +539,7 @@ class AppModel(val context: Context) {
             appearance = AppearanceMode.fromKey(prefs.getString("appearance", "system")),
             textSizeStep = if (prefs.contains("textSizeStep")) TextSizeStep.fromIndex(prefs.getInt("textSizeStep", 3)) else null,
             showTabBarLabels = prefs.getBoolean(KEY_SHOW_TAB_BAR_LABELS, false),
+            useStarryLauncher = prefs.getBoolean(KEY_USE_STARRY_LAUNCHER, true),
             language = prefs.getString("language", "system") ?: "system",
             appIcon = AppIconSwitcher.current(context),
             chosenDeviceName = prefs.getString("chosenDeviceName", null),
@@ -1333,6 +1335,12 @@ class AppModel(val context: Context) {
     fun setShowTabBarLabels(show: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_TAB_BAR_LABELS, show).apply()
         _state.update { it.copy(showTabBarLabels = show) }
+    }
+
+    /** Controls whether phone home uses the centered starry launcher (`true`) or classic 4-tab project tree (`false`). */
+    fun setUseStarryLauncher(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_USE_STARRY_LAUNCHER, enabled).apply()
+        _state.update { it.copy(useStarryLauncher = enabled) }
     }
 
     /** 切换语言（跟随系统 / English / 简体中文）；仅在生效展示语言真正变化时触发全量重组与系统刷新。 */
@@ -3105,6 +3113,7 @@ class AppModel(val context: Context) {
         private const val KEY_PINNED_BOTS = "pinnedBots"
         private const val KEY_BOT_SORT_MODE = "botSortMode"
         private const val KEY_SHOW_TAB_BAR_LABELS = "showTabBarLabelsV2"
+        private const val KEY_USE_STARRY_LAUNCHER = "useStarryLauncherV1"
         private const val KEY_TASK_DEFAULT_VIEW_MODE = "taskDefaultViewMode"
         private const val KEY_TASK_VIEW_MODES = "taskViewModes"
         private const val OFFLINE_AUTO_HEAL_COOLDOWN_MS = 60_000L

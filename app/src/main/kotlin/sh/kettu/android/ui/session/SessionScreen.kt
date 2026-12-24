@@ -146,6 +146,7 @@ import sh.kettu.android.ui.common.AlertDialog
 import sh.kettu.android.ui.common.AttentionCountBadge
 import sh.kettu.android.ui.common.AttentionDot
 import sh.kettu.android.ui.common.ConnectionStatusDot
+import sh.kettu.android.ui.common.DeepSpaceAmbientBackdrop
 import sh.kettu.android.ui.common.DotMatrix
 import sh.kettu.android.ui.common.HostLinkVisual
 import sh.kettu.android.ui.common.ImageViewerDialog
@@ -1310,6 +1311,7 @@ fun SessionScreen(
                     .imePadding()
                     .kettuHazeSource(hazeState),
             ) {
+                DeepSpaceAmbientBackdrop()
                 ThemeBackgroundLayer(
                     region = KettuThemeBackgroundRegion.THREAD,
                     fallbackRegion = KettuThemeBackgroundRegion.WINDOW,

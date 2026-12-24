@@ -174,6 +174,7 @@ import sh.kettu.android.ui.common.DotMatrix
 import sh.kettu.android.ui.common.DropdownMenu
 import sh.kettu.android.ui.common.rememberKettuHaptics
 import sh.kettu.android.ui.common.HostLinkVisual
+import sh.kettu.android.ui.common.DeepSpaceAmbientBackdrop
 import sh.kettu.android.ui.common.ImageViewerDialog
 import sh.kettu.android.ui.common.KettuButton
 import sh.kettu.android.ui.common.KettuButtonStyle
@@ -1305,11 +1306,15 @@ fun BotChatScreen(
     }
 
     CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.app),
     ) {
+        DeepSpaceAmbientBackdrop()
+        Column(
+            modifier = Modifier.fillMaxSize(),
+        ) {
         // 1. Desktop A·V top bar: tappable chat title switcher + top-right status capsule
         BotChatTopBarV2(
             bot = bot,
@@ -2537,6 +2542,7 @@ fun BotChatScreen(
                 }
             }
         }
+        }
     }
     }
 
@@ -2967,7 +2973,7 @@ private fun BotChatTopBarV2(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.app)
+            .background(if (colors.isDark) Color.Transparent else colors.app)
             .topSafeInsetPadding(),
     ) {
         Row(
@@ -3038,13 +3044,15 @@ private fun BotChatTopBarV2(
                 }
             }
 
-            // Desktop A·V top-right status capsule opening BotColumnSheet
-            BotStatusCapsuleButton(
-                online = isOnline,
-                paused = bot.paused,
-                waitingCount = waitingCount,
-                activeCount = activeCount,
+            // Quiet on-demand `···` glass icon button (subtle green/orange dot when work is running or waiting)
+            KettuGlassIconButton(
+                icon = KettuIcon.More,
+                contentDescription = KettuStrings.t("Bot overview"),
                 onClick = onOpenStatusColumn,
+                showActivityDot = waitingCount > 0 || activeCount > 0,
+                activityDotColor = if (waitingCount > 0) colors.attDot else colors.online,
+                iconSize = 18.dp,
+                hazeState = null,
             )
         }
         HorizontalDivider(thickness = 0.5.dp, color = colors.lineSubtle)

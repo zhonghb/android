@@ -143,7 +143,9 @@ import sh.kettu.android.ui.common.KettuSwitch
 import sh.kettu.android.ui.common.ModalBottomSheet
 import sh.kettu.android.ui.common.ProjectIconMark
 import sh.kettu.android.ui.common.SiteIconBadge
+import sh.kettu.android.ui.common.ClawdStrollingMascot
 import sh.kettu.android.ui.common.kettuGlass
+import sh.kettu.android.ui.common.warmFocusRim
 import sh.kettu.android.ui.common.kettuPressScale
 import sh.kettu.android.ui.common.kettuRaised
 import sh.kettu.android.ui.common.rememberBottomRowHorizontalPadding
@@ -314,6 +316,8 @@ fun ComposerSendFace(
 fun KettuGlassComposerTray(
     modifier: Modifier = Modifier,
     folded: Boolean = false,
+    showFocusRim: Boolean = true,
+    showClawd: Boolean = true,
     footer: (@Composable () -> Unit)? = null,
     fieldContent: @Composable ColumnScope.() -> Unit,
 ) {
@@ -329,53 +333,76 @@ fun KettuGlassComposerTray(
         ),
         label = "composerTrayBottomPad",
     )
+    val renderFocusRim = showFocusRim && colors.isDark
+    val renderClawd = showClawd && !folded
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .padding(bottom = 2.dp)
-            .kettuGlass(
-                shape = outerShape,
-                style = KettuGlassStyle.Tray,
-            )
-            .padding(bottom = outerBottomPad),
+            .padding(top = if (renderClawd) 20.dp else 0.dp),
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 5.dp, end = 5.dp, top = 5.dp)
-                .kettuRaised(
-                    raise = KettuRaise.Card,
-                    shape = innerShape,
-                    fill = colors.composerCard,
-                    borderColor = colors.line,
-                ),
+                .padding(horizontal = 8.dp)
+                .padding(bottom = 2.dp)
+                .kettuGlass(
+                    shape = outerShape,
+                    style = KettuGlassStyle.Tray,
+                    showBorder = !renderFocusRim,
+                )
+                .warmFocusRim(
+                    shape = outerShape,
+                    cornerRadius = 30.dp,
+                    enabled = renderFocusRim,
+                )
+                .padding(bottom = outerBottomPad),
         ) {
-            ThemeBackgroundLayer(
-                region = KettuThemeBackgroundRegion.COMPOSER,
-                modifier = Modifier.matchParentSize(),
-            )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                content = fieldContent,
-            )
-        }
-        // 底行状态栏随软键盘开合平滑展开与收起，避免硬切导致落底时突然弹跳
-        if (footer != null) {
-            AnimatedVisibility(
-                visible = !folded,
-                enter = expandVertically(
-                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-                    expandFrom = Alignment.Top,
-                ) + fadeIn(animationSpec = tween(durationMillis = 160)),
-                exit = shrinkVertically(
-                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                    shrinkTowards = Alignment.Top,
-                ) + fadeOut(animationSpec = tween(durationMillis = 120)),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 5.dp, end = 5.dp, top = 5.dp)
+                    .kettuRaised(
+                        raise = KettuRaise.Card,
+                        shape = innerShape,
+                        fill = if (colors.isDark) colors.composerCard.copy(alpha = 0.88f) else colors.composerCard,
+                        borderColor = if (renderFocusRim) colors.lineSubtle else colors.line,
+                    ),
             ) {
-                footer()
+                ThemeBackgroundLayer(
+                    region = KettuThemeBackgroundRegion.COMPOSER,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    content = fieldContent,
+                )
             }
+            // 底行状态栏随软键盘开合平滑展开与收起，避免硬切导致落底时突然弹跳
+            if (footer != null) {
+                AnimatedVisibility(
+                    visible = !folded,
+                    enter = expandVertically(
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                        expandFrom = Alignment.Top,
+                    ) + fadeIn(animationSpec = tween(durationMillis = 160)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                        shrinkTowards = Alignment.Top,
+                    ) + fadeOut(animationSpec = tween(durationMillis = 120)),
+                ) {
+                    footer()
+                }
+            }
+        }
+
+        if (renderClawd) {
+            ClawdStrollingMascot(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 26.dp)
+                    .offset(y = (-21).dp),
+            )
         }
     }
 }

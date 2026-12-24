@@ -179,6 +179,7 @@ import sh.kettu.android.ui.session.LocalSessionActionBridge
 import sh.kettu.android.ui.session.SessionActionBridge
 import sh.kettu.android.ui.session.SessionScreen
 import sh.kettu.android.ui.settings.YouScreen
+import sh.kettu.android.ui.home.StarryLauncherScreen
 import sh.kettu.android.ui.settings.YouSubPageScreen
 import sh.kettu.android.ui.swarm.SwarmPanelScreen
 import sh.kettu.android.ui.welcome.WelcomeScreen
@@ -468,6 +469,7 @@ fun KettuAppRoot(
                         hostFilter = ui.hostFilter,
                         hosts = ui.hosts,
                         showTabBarLabels = ui.showTabBarLabels,
+                        useStarryLauncher = ui.useStarryLauncher,
                         profile = accountStatus.accountOrNull?.profile,
                         currentStack = currentStack,
                         predictiveBackState = predictiveBackState,
@@ -654,6 +656,7 @@ private fun PhoneMainShell(
     hostFilter: String?,
     hosts: List<HostModel>,
     showTabBarLabels: Boolean,
+    useStarryLauncher: Boolean,
     profile: AccountProfile?,
     currentStack: List<AppRoute>,
     predictiveBackState: PredictiveBackGestureState,
@@ -861,6 +864,7 @@ private fun PhoneMainShell(
                                 hostFilter = hostFilter,
                                 hosts = hosts,
                                 showTabBarLabels = showTabBarLabels,
+                                useStarryLauncher = useStarryLauncher,
                                 profile = profile,
                                 saveableStateHolder = saveableStateHolder,
                                 onSelectSection = onSelectSection,
@@ -953,11 +957,21 @@ private fun PhoneTabRootContent(
     hostFilter: String?,
     hosts: List<HostModel>,
     showTabBarLabels: Boolean,
+    useStarryLauncher: Boolean,
     profile: AccountProfile?,
     saveableStateHolder: SaveableStateHolder,
     onSelectSection: (AppSection) -> Unit,
     onNavigate: (AppRoute) -> Unit,
 ) {
+    if (useStarryLauncher && section == AppSection.Sessions) {
+        StarryLauncherScreen(
+            app = app,
+            hosts = hosts,
+            profile = profile,
+            onNavigate = onNavigate,
+        )
+        return
+    }
     val colors = Palette.colors
     val hazeState = rememberKettuHazeState()
     val usageTopBarRefresh = remember { TopBarRefreshActionState() }
@@ -1166,7 +1180,7 @@ private fun PhoneUnifiedTopBar(
 }
 
 @Composable
-private fun OverviewGlassActionButton(
+internal fun OverviewGlassActionButton(
     app: AppModel,
     hosts: List<HostModel>,
     onClick: () -> Unit,

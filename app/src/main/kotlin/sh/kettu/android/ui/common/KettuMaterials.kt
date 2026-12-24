@@ -320,12 +320,12 @@ enum class KettuRaise {
     Popover,
 }
 
-private val DarkSurfaceGlassTint = Color(0xFF242428)
+private val DarkSurfaceGlassTint = Color(0xFF101522)
 private val BadgePillShape = RoundedCornerShape(999.dp)
 private val DarkGlassRimBrush = Brush.verticalGradient(
     listOf(
-        Color.White.copy(alpha = 0.22f),
-        Color.White.copy(alpha = 0.07f),
+        Color.White.copy(alpha = 0.20f),
+        Color.White.copy(alpha = 0.06f),
     ),
 )
 private val LightGlassRimBrush = Brush.verticalGradient(

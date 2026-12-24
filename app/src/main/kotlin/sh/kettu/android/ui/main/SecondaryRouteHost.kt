@@ -55,9 +55,12 @@ import sh.kettu.android.ui.bots.BotsListScreen
 import sh.kettu.android.ui.bots.NewBotScreen
 import sh.kettu.android.ui.changes.ChangesPanelScreen
 import sh.kettu.android.ui.changes.DiffViewerScreen
+import sh.kettu.android.ui.common.DeepSpaceAmbientBackdrop
 import sh.kettu.android.ui.common.KettuButton
 import sh.kettu.android.ui.common.KettuButtonStyle
 import sh.kettu.android.ui.common.KettuGlassIconButton
+import sh.kettu.android.ui.common.LocalTopBarOverlayPadding
+import androidx.compose.runtime.CompositionLocalProvider
 import sh.kettu.android.ui.files.FileViewerScreen
 import sh.kettu.android.ui.files.FilesPanelScreen
 import sh.kettu.android.ui.home.HomeScreen
@@ -1052,6 +1055,44 @@ fun SecondaryRouteHost(
             },
             onBack = onBack,
         )
+
+        is AppRoute.ProjectsTree -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Palette.colors.app),
+            ) {
+                SecondaryTopBar(
+                    title = if (KettuStrings.isChinese()) "全部项目与会话" else KettuStrings.t("Projects"),
+                    onBack = onBack,
+                )
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    DeepSpaceAmbientBackdrop()
+                    CompositionLocalProvider(LocalTopBarOverlayPadding provides 0.dp) {
+                        HomeScreen(app = app, onNavigate = onNavigate)
+                    }
+                }
+            }
+        }
+
+        is AppRoute.ArtifactsList -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Palette.colors.app),
+            ) {
+                SecondaryTopBar(
+                    title = KettuStrings.t("Artifacts"),
+                    onBack = onBack,
+                )
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    DeepSpaceAmbientBackdrop()
+                    CompositionLocalProvider(LocalTopBarOverlayPadding provides 0.dp) {
+                        ArtifactsTabScreen(app = app, onNavigate = onNavigate)
+                    }
+                }
+            }
+        }
 
         // 以下主路由已由 KettuAppRoot.RouteDispatcher 优先处理，此处保底返回
         is AppRoute.Session,

@@ -19,16 +19,31 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -68,6 +83,10 @@ import sh.kettu.android.app.HostModel
 import sh.kettu.android.app.HostUiState
 import sh.kettu.android.app.KettuStrings
 import sh.kettu.android.app.SessionRef
+import sh.kettu.android.app.buildBotChatStart
+import sh.kettu.android.app.resolveBotActiveModelLabel
+import sh.kettu.android.app.resolveBotComposerOptions
+import sh.kettu.android.app.resolveBotModeOption
 import sh.kettu.android.theme.AgentMark
 import sh.kettu.android.theme.KettuIcon
 import sh.kettu.android.theme.KettuIconView
@@ -90,6 +109,8 @@ import sh.kettu.android.ui.common.LazyListKeyUtils
 import sh.kettu.android.ui.common.LocalDustCoordinator
 import sh.kettu.android.ui.common.LocalKettuHazeState
 import sh.kettu.android.ui.common.ModalBottomSheet
+import sh.kettu.android.ui.common.StarryGalaxyBackdrop
+import sh.kettu.android.ui.common.StarryTokens
 import sh.kettu.android.ui.common.SwipeRevealRow
 import sh.kettu.android.ui.common.SwipeRowAction
 import sh.kettu.android.ui.common.DustKey
@@ -100,19 +121,32 @@ import sh.kettu.android.ui.common.kettuGlass
 import sh.kettu.android.ui.common.kettuHazeSource
 import sh.kettu.android.ui.common.kettuPressScale
 import sh.kettu.android.ui.common.rememberKettuHazeState
+import sh.kettu.android.ui.composer.ComposerBottomBackdrop
+import sh.kettu.android.ui.composer.ComposerModeIconButton
+import sh.kettu.android.ui.composer.ComposerPlusButton
+import sh.kettu.android.ui.composer.ComposerSendFace
+import sh.kettu.android.ui.composer.KettuGlassComposerTray
+import sh.kettu.android.ui.composer.ModelComposerPill
+import sh.kettu.android.ui.composer.ModelPickerSheet
+import sh.kettu.android.ui.composer.PermissionModeSheet
+import sh.kettu.android.ui.composer.SendFace
 import sh.kettu.android.ui.session.SessionBackButton
 import sh.kettu.kit.client.memoryEntries
 import sh.kettu.kit.client.memoryOverview
 import sh.kettu.kit.client.queryMemory
+import sh.kettu.kit.model.AgentProviderRouting
 import sh.kettu.kit.model.BotChat
 import sh.kettu.kit.model.BotChatKind
 import sh.kettu.kit.model.BotMemoryProposal
 import sh.kettu.kit.model.BotPausedCall
+import sh.kettu.kit.model.BotPermissionMode
 import sh.kettu.kit.model.BotRequestStatus
 import sh.kettu.kit.model.BotSpaceList
 import sh.kettu.kit.model.BotStatus
 import sh.kettu.kit.model.BotTaskSections
 import sh.kettu.kit.model.BotView
+import sh.kettu.kit.model.ConfigOption
+import sh.kettu.kit.model.ConfigValue
 import sh.kettu.kit.model.HostAdminEvent
 import sh.kettu.kit.model.KettuThemeBackgroundRegion
 import sh.kettu.kit.model.MemoryEntry
@@ -120,7 +154,12 @@ import sh.kettu.kit.model.MemoryLayer
 import sh.kettu.kit.model.MemoryOverview
 import sh.kettu.kit.model.MemoryScope
 import sh.kettu.kit.model.SessionAttention
+import sh.kettu.kit.model.SessionProviderArg
+import sh.kettu.kit.model.SessionProviderView
 import sh.kettu.kit.model.SessionSummary
+import sh.kettu.kit.model.UserContent
+import sh.kettu.kit.model.activeSpeed
+import sh.kettu.kit.model.shownEffortLabel
 import java.util.UUID
 
 /**
@@ -132,6 +171,7 @@ import java.util.UUID
  * - Conversations list (`Chats · One shared memory`, search bar, Default chat, Your chats, Channels, collapsible Archived chats)
  * - Floating bottom bar (`New chat with <Bot>` + default model pill, or Paused / Offline bar variants)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BotPageScreen(
     app: AppModel,
@@ -216,7 +256,16 @@ fun BotPageScreen(
     var moreMenuOpen by remember { mutableStateOf(false) }
     var showPausedCalls by remember { mutableStateOf(false) }
     var showQuickDispatch by remember { mutableStateOf(false) }
+    var showBotOverviewSheet by remember { mutableStateOf(false) }
     var creatingChat by remember { mutableStateOf(false) }
+    var launcherDraft by rememberSaveable(host.id, botId) { mutableStateOf("") }
+    var launcherSending by remember { mutableStateOf(false) }
+    var launcherAgentOverride by remember(host.id, botId) { mutableStateOf<String?>(null) }
+    var launcherPicks by remember(host.id, botId) { mutableStateOf<Map<String, ConfigValue>>(emptyMap()) }
+    var launcherProvider by remember(host.id, botId) { mutableStateOf<SessionProviderArg?>(null) }
+    var showLauncherModelSheet by remember { mutableStateOf(false) }
+    var showLauncherModeSheet by remember { mutableStateOf(false) }
+    var composerHeightPx by remember { mutableIntStateOf(0) }
     var renamingChat by remember { mutableStateOf<BotChat?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deletingChat by remember { mutableStateOf<BotChat?>(null) }
@@ -344,10 +393,142 @@ fun BotPageScreen(
         }
     }
 
-    val defaultModelLabel = remember(bot.agentId, bot.model, hostState.agents) {
-        bot.model?.takeIf { it.isNotBlank() }
-            ?: hostState.agents.firstOrNull { it.id == bot.agentId }?.name
-            ?: bot.agentId
+    val composerAgentId = launcherAgentOverride?.takeIf { it.isNotBlank() } ?: bot.agentId
+    val composerAgentDisplayName = remember(composerAgentId, hostState.agents) {
+        hostState.agents.firstOrNull { it.id == composerAgentId }?.name ?: composerAgentId
+    }
+    val composerModelOptions = remember(bot, hostState.agentOptions, launcherPicks, launcherAgentOverride) {
+        resolveBotComposerOptions(
+            bot = bot,
+            sessionOptions = emptyList(),
+            agentOptions = hostState.agentOptions,
+            preSessionPicks = launcherPicks,
+            preSessionAgentId = launcherAgentOverride,
+        )
+    }
+    val composerModeOption = remember(bot, defaultChat, hostState.agentOptions, launcherPicks, launcherAgentOverride) {
+        resolveBotModeOption(
+            bot = bot,
+            chat = defaultChat,
+            sessionOptions = emptyList(),
+            agentOptions = hostState.agentOptions,
+            preSessionPicks = launcherPicks,
+            preSessionAgentId = launcherAgentOverride,
+        )
+    }
+    val composerOfficialDisabled = hostState.isOfficialDisabled(composerAgentId)
+    val activeLauncherProvider = remember(
+        launcherProvider,
+        composerAgentId,
+        composerOfficialDisabled,
+        bot.agentId,
+        bot.model,
+        hostState.providers,
+        hostState.agentProviders,
+    ) {
+        val effectivePreProv = launcherProvider?.takeUnless {
+            it is SessionProviderArg.Official && composerOfficialDisabled
+        }
+        when {
+            effectivePreProv != null -> effectivePreProv.viewOrNull
+            composerAgentId == bot.agentId -> {
+                val decoded = bot.model?.let(AgentProviderRouting::decodeProviderModelChoice)
+                if (decoded != null) {
+                    val (provId, modelId) = decoded
+                    val record = hostState.providers.firstOrNull { it.id == provId }
+                    SessionProviderView(
+                        providerId = provId,
+                        model = modelId,
+                        protocol = AgentProviderRouting.resolveProtocol(composerAgentId, null, record),
+                    )
+                } else if (!bot.model.isNullOrBlank() && !composerOfficialDisabled) {
+                    null
+                } else {
+                    hostState.defaultProviderView(composerAgentId)
+                }
+            }
+            else -> hostState.defaultProviderView(composerAgentId)
+        }
+    }
+    val activeLauncherProviderRecord = remember(activeLauncherProvider, hostState.providers) {
+        activeLauncherProvider?.let { ap -> hostState.providers.firstOrNull { it.id == ap.providerId } }
+    }
+    val activeLauncherProviderName = remember(activeLauncherProvider, activeLauncherProviderRecord) {
+        activeLauncherProvider?.let { activeLauncherProviderRecord?.name ?: it.providerId }
+    }
+    val activeLauncherProviderModelName = remember(activeLauncherProvider, activeLauncherProviderRecord) {
+        activeLauncherProvider?.let { ap ->
+            AgentProviderRouting.displayModelName(
+                ap.model,
+                activeLauncherProviderRecord?.models?.firstOrNull { it.id == ap.model }?.name,
+            )
+        }
+    }
+    val defaultModelLabel = remember(
+        bot,
+        composerModelOptions,
+        composerAgentDisplayName,
+        composerAgentId,
+        activeLauncherProviderModelName,
+    ) {
+        activeLauncherProviderModelName ?: resolveBotActiveModelLabel(
+            bot = bot,
+            options = composerModelOptions,
+            agentDisplayName = composerAgentDisplayName,
+            effectiveAgentId = composerAgentId,
+        )
+    }
+    val activeEffortLabel = remember(composerModelOptions, activeLauncherProvider) {
+        if (activeLauncherProvider != null) {
+            null
+        } else {
+            composerModelOptions
+                .firstOrNull { it.category == ConfigOption.Category.THOUGHT_LEVEL && !it.isBoolean }
+                ?.let { shownEffortLabel(it) }
+        }
+    }
+    val activeSpeedVal = remember(composerModelOptions, activeLauncherProvider) {
+        if (activeLauncherProvider != null) null else composerModelOptions.activeSpeed()
+    }
+    val totalTasksCount = runningTasksCount + waitingTasksCount + taskSections.queued.size
+    val totalFilesCount = spaceList?.totalFileCount ?: 0
+    val density = LocalDensity.current
+    val listBottomPadding = with(density) { composerHeightPx.toDp() } + 18.dp
+
+    fun sendFromFocusedLauncher() {
+        val text = launcherDraft.trim()
+        if (text.isEmpty() || !isOnline || launcherSending) return
+        launcherSending = true
+        scope.launch {
+            val plan = buildBotChatStart(
+                bot = bot,
+                effectiveAgentId = composerAgentId,
+                preSessionPicks = launcherPicks,
+                agentOptions = hostState.agentOptions,
+                preSessionProvider = launcherProvider,
+            )
+            host.newBotChat(bot.id)
+                .onSuccess { created ->
+                    host.sendBotChat(
+                        botId = bot.id,
+                        chatId = created.chatId,
+                        text = text,
+                        content = listOf(UserContent.Text(text)),
+                        start = plan.start,
+                    ).onSuccess {
+                        launcherDraft = ""
+                        launcherSending = false
+                        onNavigate(AppRoute.BotChat(host.id, bot.id, created.chatId))
+                    }.onFailure { err ->
+                        launcherSending = false
+                        app.showToast(err.message ?: KettuStrings.t("Failed to start chat"))
+                    }
+                }
+                .onFailure { err ->
+                    launcherSending = false
+                    app.showToast(err.message ?: KettuStrings.t("Failed to start chat"))
+                }
+        }
     }
 
     val hazeState = rememberKettuHazeState()
@@ -358,15 +539,17 @@ fun BotPageScreen(
                 .fillMaxSize()
                 .background(colors.app),
         ) {
-            // Its own haze source below the list, so the New chat bar blurs the theme image too.
-            ThemeBackgroundLayer(
-                region = KettuThemeBackgroundRegion.WINDOW,
-                modifier = Modifier.kettuHazeSource(hazeState, zIndex = -1f),
+            // Full-bleed starry Milky Way galaxy backdrop serving as live Haze blur source.
+            StarryGalaxyBackdrop(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .kettuHazeSource(hazeState, zIndex = -1f),
             )
             Column(modifier = Modifier.fillMaxSize()) {
-                // Clean A·V top bar
+                // Option 2 Focused Top Bar: Back | Centered Host Status Pill | Overflow `···`
                 BotPageTopBar(
                     bot = bot,
+                    hostName = hostState.name,
                     isOnline = isOnline,
                     hasMemoryProposals = pendingMemoryProposals.isNotEmpty(),
                     moreMenuOpen = moreMenuOpen,
@@ -387,20 +570,128 @@ fun BotPageScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .kettuHazeSource(hazeState),
-                        contentPadding = PaddingValues(top = 12.dp, bottom = 104.dp),
+                            .imePadding()
+                            .kettuHazeSource(hazeState, zIndex = 0f),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = listBottomPadding),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                    // Centered Desktop A·V Profile Header
-                    item(key = "bot_av_profile") {
-                        BotAVProfileHeader(
-                            bot = bot,
-                            host = host,
-                            hostName = hostState.name,
-                            online = isOnline,
-                            waitingCount = waitingTasksCount,
-                            activeCount = runningTasksCount + taskSections.queued.size,
-                        )
+                    // Centered Bot Focused Hero (Avatar + Name + 1-line summary)
+                    item(key = "bot_focused_hero") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BotAvatarView(
+                                avatar = bot.avatar,
+                                name = bot.name,
+                                size = 60.dp,
+                                botId = bot.id,
+                                host = host,
+                                status = bot.effectiveStatus,
+                                showStatusDot = true,
+                                isPrivate = bot.isPrivate,
+                                offline = !isOnline,
+                            )
+                            Text(
+                                text = bot.name,
+                                style = KettuType.proseGreeting.copy(
+                                    fontSize = 24.sp,
+                                    lineHeight = 30.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = colors.ink,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val roleSummary = bot.description.trim().ifBlank {
+                                bot.roleMarkdown.lineSequence()
+                                    .map { it.trim().trimStart('#', '-', '*', ' ') }
+                                    .firstOrNull { it.isNotBlank() }
+                                    .orEmpty()
+                            }
+                            if (roleSummary.isNotBlank()) {
+                                Text(
+                                    text = roleSummary,
+                                    style = KettuType.facts.copy(fontSize = 13.5.sp),
+                                    color = colors.ink2,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    // Quiet on-demand micro-pill: [ ● 任务 N | 记忆 N | 文件 N ] (NO persistent running banner!)
+                    item(key = "bot_quiet_micro_pill") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .kettuGlass(
+                                        shape = CircleShape,
+                                        style = KettuGlassStyle.Surface,
+                                        tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.56f) else Color.Unspecified,
+                                        borderWidth = 0.75.dp,
+                                        shadowElevation = 6.dp,
+                                    )
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val taskDotColor = when {
+                                    waitingTasksCount > 0 -> colors.attDot
+                                    runningTasksCount > 0 -> colors.online
+                                    else -> null
+                                }
+                                BotQuietMicroPillSegment(
+                                    label = if (KettuStrings.isChinese()) "任务" else KettuStrings.t("Tasks"),
+                                    count = totalTasksCount,
+                                    dotColor = taskDotColor,
+                                    onClick = {
+                                        selectedSegment = BotPanelSection.Tasks
+                                        showBotOverviewSheet = true
+                                    },
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.75.dp)
+                                        .height(14.dp)
+                                        .background(colors.line),
+                                )
+                                BotQuietMicroPillSegment(
+                                    label = if (KettuStrings.isChinese()) "记忆" else KettuStrings.t("Memory"),
+                                    count = memoryEntries.size,
+                                    dotColor = if (pendingMemoryProposals.isNotEmpty()) colors.attDot else null,
+                                    onClick = {
+                                        selectedSegment = BotPanelSection.Memory
+                                        showBotOverviewSheet = true
+                                    },
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.75.dp)
+                                        .height(14.dp)
+                                        .background(colors.line),
+                                )
+                                BotQuietMicroPillSegment(
+                                    label = if (KettuStrings.isChinese()) "文件" else KettuStrings.t("Files"),
+                                    count = totalFilesCount,
+                                    dotColor = null,
+                                    onClick = {
+                                        selectedSegment = BotPanelSection.Space
+                                        showBotOverviewSheet = true
+                                    },
+                                )
+                            }
+                        }
                     }
 
                     // Offline banner
@@ -440,87 +731,29 @@ fun BotPageScreen(
                         }
                     }
 
-                    // Desktop A·V Segmented Bar (Tasks | Memory | Files) + Compact Preview
-                    item(key = "bot_av_segments") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            BotAVSegmentedBar(
-                                selected = selectedSegment,
-                                onSelect = { selectedSegment = it },
-                                waitingTasksCount = waitingTasksCount,
-                                memoryProposalsCount = pendingMemoryProposals.size,
-                            )
-                            BotAVSegmentPreview(
-                                app = app,
-                                host = host,
-                                bot = bot,
-                                selected = selectedSegment,
-                                taskSections = taskSections,
-                                memoryEntries = memoryEntries,
-                                memoryProposals = pendingMemoryProposals,
-                                memoryOverview = memoryOverview,
-                                spaceList = spaceList,
-                                isOnline = isOnline,
-                                onNavigate = onNavigate,
-                                onOpenFull = { sec -> onNavigate(AppRoute.BotPanel(host.id, bot.id, sec)) },
-                                onOpenTask = { reqId -> onNavigate(AppRoute.BotTaskDetail(host.id, bot.id, reqId)) },
-                                onOpenChat = { cid -> onNavigate(AppRoute.BotChat(host.id, bot.id, cid)) },
-                                onOpenSession = { sid -> onNavigate(AppRoute.Session(SessionRef(host.id, sid))) },
-                                onOpenPausedCalls = { showPausedCalls = true },
-                                onMemoryChanged = ::reloadMemories,
-                            )
-                        }
-                    }
-
-                    // Conversations header ("Chats · One shared memory" + "+ New")
+                    // Conversations header ("最近会话 · 共享记忆")
                     item(key = "bot_chats_header") {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .padding(horizontal = 20.dp)
+                                .padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = colors.lineSubtle,
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                            Text(
+                                text = if (KettuStrings.isChinese()) "最近会话" else KettuStrings.tf("Chats (%lld)", activeChats.size.toLong()),
+                                style = KettuType.section.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+                                color = colors.ink2,
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = KettuStrings.tf("Chats (%lld)", activeChats.size.toLong()),
-                                    style = KettuType.section.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                                    color = colors.ink,
-                                )
-                                Text(
-                                    text = KettuStrings.t("One shared memory"),
-                                    style = KettuType.tag,
-                                    color = colors.ink3,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (isOnline) {
-                                    Text(
-                                        text = KettuStrings.t("+ New"),
-                                        style = KettuType.tag.copy(fontWeight = FontWeight.SemiBold),
-                                        color = colors.control,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable(enabled = !creatingChat, onClick = ::startNewChat)
-                                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "· ${KettuStrings.t("One shared memory")}",
+                                style = KettuType.tag,
+                                color = colors.ink3,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
 
@@ -708,79 +941,295 @@ fun BotPageScreen(
                         }
                     }
 
-                    // Unified floating Liquid Glass bottom capsule matching ProjectNewSessionBar
-                    val newChatEnabled = isOnline && !creatingChat
-                    val newChatInteraction = remember { MutableInteractionSource() }
-                    val indication = LocalIndication.current
-                    Box(
+                    // Unified floating warm-focus composer matching Home Launcher (NO extra "新话题" chip!)
+                    val canSendLauncher = launcherDraft.isNotBlank() && isOnline && !launcherSending && !bot.paused
+                    ComposerBottomBackdrop(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .bottomSafeInsetPadding(minBottomWhenNoNavBar = 10.dp)
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
                             .fillMaxWidth()
-                            .alpha(if (isOnline) 1f else 0.5f)
-                            .kettuPressScale(
-                                pressedScale = 0.97f,
-                                enabled = newChatEnabled,
-                                interactionSource = newChatInteraction,
-                            )
-                            .kettuGlass(
-                                shape = CircleShape,
-                                style = KettuGlassStyle.Tray,
-                            )
-                            .indication(interactionSource = newChatInteraction, indication = indication)
-                            .clickable(
-                                interactionSource = newChatInteraction,
-                                indication = null,
-                                enabled = newChatEnabled,
-                                onClick = ::startNewChat,
-                            ),
+                            .imePadding()
+                            .onSizeChanged { composerHeightPx = it.height },
+                        fadeHeight = 16.dp,
+                        surfaceColor = colors.app,
+                        applyBottomInsets = true,
                     ) {
-                        Row(
+                        KettuGlassComposerTray(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .padding(start = 18.dp, end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(top = 4.dp)
+                                .alpha(if (isOnline && !bot.paused) 1f else 0.55f),
                         ) {
-                            if (creatingChat) {
-                                DotMatrix(size = 16.dp, color = colors.fox, animated = true)
-                            } else {
-                                KettuIconView(icon = KettuIcon.NewSession, size = 19.dp, tint = colors.ink2)
-                            }
-                            Text(
-                                text = KettuStrings.tf("New chat with %@", bot.name),
-                                style = KettuType.rowTitle.copy(fontSize = 15.5.sp),
-                                color = colors.ink3,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Row(
+                            Column(
                                 modifier = Modifier
-                                    .height(38.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.subtle)
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    .fillMaxWidth()
+                                    .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 5.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                AgentMark(agentId = bot.agentId, size = 15.dp)
-                                Text(
-                                    text = defaultModelLabel,
-                                    style = KettuType.buttonSmall,
-                                    color = colors.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 120.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp)
+                                        .heightIn(min = 36.dp, max = 132.dp),
+                                ) {
+                                    if (launcherDraft.isEmpty()) {
+                                        Text(
+                                            text = if (KettuStrings.isChinese()) {
+                                                "给 ${bot.name} 发消息或交代一个任务…"
+                                            } else {
+                                                KettuStrings.tf("Message %@…", bot.name)
+                                            },
+                                            style = KettuType.body,
+                                            color = colors.faint,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = launcherDraft,
+                                        onValueChange = { launcherDraft = it },
+                                        enabled = isOnline && !bot.paused && !launcherSending,
+                                        textStyle = KettuType.body.copy(color = colors.ink),
+                                        cursorBrush = SolidColor(colors.control),
+                                        maxLines = 5,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                        keyboardActions = KeyboardActions(
+                                            onSend = { if (canSendLauncher) sendFromFocusedLauncher() },
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    ComposerPlusButton(
+                                        contentDescription = KettuStrings.t("Quick dispatch"),
+                                        enabled = isOnline && !launcherSending,
+                                        onClick = { showQuickDispatch = true },
+                                    )
+
+                                    composerModeOption?.let { modeOpt ->
+                                        val modeVal = (modeOpt.value as? ConfigValue.Text)?.value.orEmpty()
+                                        val modeLabel = modeOpt.choices
+                                            ?.firstOrNull { it.value == modeVal }
+                                            ?.name
+                                            ?: modeOpt.valueName
+                                        ComposerModeIconButton(
+                                            modeValue = modeVal,
+                                            modeName = modeLabel,
+                                            open = showLauncherModeSheet,
+                                            enabled = isOnline && !launcherSending,
+                                            onClick = { showLauncherModeSheet = true },
+                                        )
+                                    }
+
+                                    Spacer(Modifier.weight(1f))
+
+                                    ModelComposerPill(
+                                        agentId = composerAgentId,
+                                        modelName = defaultModelLabel,
+                                        providerName = activeLauncherProviderName,
+                                        activeSpeed = activeSpeedVal,
+                                        effortLabel = activeEffortLabel,
+                                        ultracodeOn = false,
+                                        compactSpeed = true,
+                                        online = isOnline,
+                                        open = showLauncherModelSheet,
+                                        onClick = { showLauncherModelSheet = true },
+                                    )
+
+                                    val sendInteraction = remember { MutableInteractionSource() }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .semantics {
+                                                contentDescription = KettuStrings.t("Send")
+                                                role = Role.Button
+                                            }
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = sendInteraction,
+                                                indication = null,
+                                                enabled = canSendLauncher,
+                                            ) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                sendFromFocusedLauncher()
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (launcherSending) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.inkFill),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                DotMatrix(size = 14.dp, color = colors.onFill, animated = true)
+                                            }
+                                        } else {
+                                            ComposerSendFace(
+                                                face = if (canSendLauncher) SendFace.Send else SendFace.Idle,
+                                                modifier = Modifier.kettuPressScale(
+                                                    pressedScale = 0.90f,
+                                                    enabled = canSendLauncher,
+                                                    interactionSource = sendInteraction,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    // Quiet on-demand frosted sheet opened from [● 任务 N | 记忆 N | 文件 N] micro-pill
+    if (showBotOverviewSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showBotOverviewSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.app,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .heightIn(max = 640.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = bot.name,
+                        style = KettuType.navTitle,
+                        color = colors.ink,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(colors.subtle)
+                            .clickable { showBotOverviewSheet = false },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        KettuIconView(icon = KettuIcon.Close, size = 14.dp, tint = colors.ink2)
+                    }
+                }
+                BotAVSegmentedBar(
+                    selected = selectedSegment,
+                    onSelect = { selectedSegment = it },
+                    waitingTasksCount = waitingTasksCount,
+                    memoryProposalsCount = pendingMemoryProposals.size,
+                )
+                BotAVSegmentPreview(
+                    app = app,
+                    host = host,
+                    bot = bot,
+                    selected = selectedSegment,
+                    taskSections = taskSections,
+                    memoryEntries = memoryEntries,
+                    memoryProposals = pendingMemoryProposals,
+                    memoryOverview = memoryOverview,
+                    spaceList = spaceList,
+                    isOnline = isOnline,
+                    onNavigate = { route ->
+                        showBotOverviewSheet = false
+                        onNavigate(route)
+                    },
+                    onOpenFull = { sec ->
+                        showBotOverviewSheet = false
+                        onNavigate(AppRoute.BotPanel(host.id, bot.id, sec))
+                    },
+                    onOpenTask = { reqId ->
+                        showBotOverviewSheet = false
+                        onNavigate(AppRoute.BotTaskDetail(host.id, bot.id, reqId))
+                    },
+                    onOpenChat = { cid ->
+                        showBotOverviewSheet = false
+                        onNavigate(AppRoute.BotChat(host.id, bot.id, cid))
+                    },
+                    onOpenSession = { sid ->
+                        showBotOverviewSheet = false
+                        onNavigate(AppRoute.Session(SessionRef(host.id, sid)))
+                    },
+                    onOpenPausedCalls = {
+                        showBotOverviewSheet = false
+                        showPausedCalls = true
+                    },
+                    onMemoryChanged = ::reloadMemories,
+                )
+            }
+        }
+    }
+
+    if (showLauncherModelSheet) {
+        ModelPickerSheet(
+            agentId = composerAgentId,
+            host = host,
+            options = composerModelOptions,
+            running = false,
+            isOnline = isOnline,
+            loading = false,
+            activeProvider = activeLauncherProvider,
+            baseProvider = activeLauncherProvider,
+            hasTurns = false,
+            onPickProvider = { selection ->
+                val officialDisabled = host.isOfficialDisabled(composerAgentId)
+                if (selection.provider != null || !officialDisabled) {
+                    launcherProvider = if (selection.provider != null) {
+                        SessionProviderArg.Provider(
+                            SessionProviderView(
+                                providerId = selection.provider.id,
+                                model = selection.modelId,
+                                protocol = selection.protocol,
+                            ),
+                        )
+                    } else {
+                        SessionProviderArg.Official
+                    }
+                    if (selection.provider == null) {
+                        val modelOpt = composerModelOptions
+                            .firstOrNull { it.category == ConfigOption.Category.MODEL && !it.isBoolean }
+                        if (modelOpt != null) {
+                            launcherPicks = launcherPicks + (modelOpt.id to ConfigValue.Text(selection.modelId))
+                        }
+                    }
+                }
+            },
+            onSetOption = { optId, value ->
+                launcherPicks = launcherPicks + (optId to value)
+            },
+            onSwitchAgent = { nextAgentId ->
+                launcherAgentOverride = if (nextAgentId == bot.agentId) null else nextAgentId
+                launcherPicks = emptyMap()
+                launcherProvider = null
+                showLauncherModelSheet = false
+            },
+            onDismiss = { showLauncherModelSheet = false },
+        )
+    }
+
+    if (showLauncherModeSheet && composerModeOption != null) {
+        val ceiling = bot.chatCeiling(defaultChat)
+        PermissionModeSheet(
+            option = composerModeOption,
+            running = false,
+            isAllowed = { value -> BotPermissionMode.isAllowed(composerAgentId, value, ceiling) },
+            onSelect = { value ->
+                launcherPicks = launcherPicks + (composerModeOption.id to ConfigValue.Text(value))
+                showLauncherModeSheet = false
+            },
+            onDismiss = { showLauncherModeSheet = false },
+        )
     }
 
     // Rename chat dialog
@@ -896,8 +1345,48 @@ fun BotPageScreen(
 }
 
 @Composable
+private fun BotQuietMicroPillSegment(
+    label: String,
+    count: Int,
+    dotColor: Color?,
+    onClick: () -> Unit,
+) {
+    val colors = Palette.colors
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (dotColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+        }
+        Text(
+            text = label,
+            style = KettuType.tag.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+            color = colors.ink2,
+        )
+        if (count > 0) {
+            Text(
+                text = count.toString(),
+                style = KettuType.tag.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold).tabular,
+                color = colors.ink,
+            )
+        }
+    }
+}
+
+@Composable
 private fun BotPageTopBar(
     bot: BotView,
+    hostName: String,
     isOnline: Boolean,
     hasMemoryProposals: Boolean,
     moreMenuOpen: Boolean,
@@ -910,105 +1399,133 @@ private fun BotPageTopBar(
     onTogglePause: () -> Unit,
 ) {
     val colors = Palette.colors
-    Column(
+    val statusDotColor = when {
+        !isOnline -> colors.faint
+        bot.paused -> colors.warning
+        else -> colors.online
+    }
+    val statusWord = when {
+        !isOnline -> if (KettuStrings.isChinese()) "离线" else KettuStrings.t("Offline")
+        bot.paused -> if (KettuStrings.isChinese()) "已暂停" else KettuStrings.t("Paused")
+        else -> if (KettuStrings.isChinese()) "在线" else KettuStrings.t("Online")
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .topSafeInsetPadding(),
+            .topSafeInsetPadding()
+            .height(54.dp)
+            .padding(horizontal = 8.dp),
     ) {
+        Box(modifier = Modifier.align(Alignment.CenterStart)) {
+            SessionBackButton(
+                otherWaitingCount = 0,
+                onClick = onBack,
+            )
+        }
+
+        // Centered frosted host status capsule: [ ● PC · 在线 ]
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = 8.dp),
+                .align(Alignment.Center)
+                .kettuGlass(
+                    shape = CircleShape,
+                    style = KettuGlassStyle.Surface,
+                    tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.56f) else Color.Unspecified,
+                    borderWidth = 0.75.dp,
+                    shadowElevation = 6.dp,
+                )
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SessionBackButton(otherWaitingCount = 0, onClick = onBack)
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(statusDotColor),
+            )
+            Text(
+                text = "${hostName.ifBlank { KettuStrings.t("Computer") }} · $statusWord",
+                style = KettuType.tag.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 180.dp),
+            )
+        }
 
-            Spacer(Modifier.weight(1f))
-
-            Box {
-                KettuGlassIconButton(
-                    icon = KettuIcon.More,
-                    contentDescription = KettuStrings.t("More"),
-                    onClick = { onMoreMenuChange(true) },
-                    tint = colors.ink2,
-                    hazeState = null,
+        Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+            KettuGlassIconButton(
+                icon = KettuIcon.More,
+                contentDescription = KettuStrings.t("More"),
+                onClick = { onMoreMenuChange(true) },
+                tint = colors.ink2,
+                showActivityDot = hasMemoryProposals,
+                activityDotColor = colors.attDot,
+                hazeState = null,
+            )
+            DropdownMenu(
+                expanded = moreMenuOpen,
+                onDismissRequest = { onMoreMenuChange(false) },
+                containerColor = colors.raised,
+            ) {
+                DropdownMenuItem(
+                    text = { Text(KettuStrings.t("Quick dispatch…"), style = KettuType.rowTitle.copy(fontSize = 14.5.sp), color = colors.ink) },
+                    leadingIcon = { KettuIconView(icon = KettuIcon.Bolt, size = 16.dp, tint = colors.ink) },
+                    enabled = isOnline,
+                    onClick = {
+                        onMoreMenuChange(false)
+                        onQuickDispatch()
+                    },
                 )
-                DropdownMenu(
-                    expanded = moreMenuOpen,
-                    onDismissRequest = { onMoreMenuChange(false) },
-                    containerColor = colors.raised,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(KettuStrings.t("New chat"), style = KettuType.rowTitle.copy(fontSize = 14.5.sp), color = colors.ink) },
-                        leadingIcon = { KettuIconView(icon = KettuIcon.NewSession, size = 16.dp, tint = colors.ink) },
-                        enabled = isOnline,
-                        onClick = {
-                            onMoreMenuChange(false)
-                            onNewChat()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(KettuStrings.t("Quick dispatch…"), style = KettuType.rowTitle.copy(fontSize = 14.5.sp), color = colors.ink) },
-                        leadingIcon = { KettuIconView(icon = KettuIcon.Bolt, size = 16.dp, tint = colors.ink) },
-                        enabled = isOnline,
-                        onClick = {
-                            onMoreMenuChange(false)
-                            onQuickDispatch()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(KettuStrings.t("Work record"), style = KettuType.rowTitle.copy(fontSize = 14.5.sp), color = colors.ink) },
-                        leadingIcon = { KettuIconView(icon = KettuIcon.History, size = 16.dp, tint = colors.ink) },
-                        onClick = {
-                            onMoreMenuChange(false)
-                            onOpenWorkRecord()
-                        },
-                    )
-                    HorizontalDivider(thickness = 0.5.dp, color = colors.line)
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = if (bot.paused) KettuStrings.tf("Resume %@", bot.name) else KettuStrings.tf("Pause %@", bot.name),
-                                style = KettuType.rowTitle.copy(fontSize = 14.5.sp),
-                                color = colors.ink,
-                            )
-                        },
-                        leadingIcon = {
-                            KettuIconView(
-                                icon = if (bot.paused) KettuIcon.Play else KettuIcon.Pause,
-                                size = 16.dp,
-                                tint = colors.ink,
-                            )
-                        },
-                        enabled = isOnline,
-                        onClick = {
-                            onMoreMenuChange(false)
-                            onTogglePause()
-                        },
-                    )
-                }
-            }
-
-            Box {
-                KettuGlassIconButton(
-                    icon = KettuIcon.Settings,
-                    contentDescription = KettuStrings.t("Settings"),
-                    onClick = onOpenSettings,
-                    tint = colors.ink2,
-                    hazeState = null,
+                DropdownMenuItem(
+                    text = { Text(KettuStrings.t("Work record"), style = KettuType.rowTitle.copy(fontSize = 14.5.sp), color = colors.ink) },
+                    leadingIcon = { KettuIconView(icon = KettuIcon.History, size = 16.dp, tint = colors.ink) },
+                    onClick = {
+                        onMoreMenuChange(false)
+                        onOpenWorkRecord()
+                    },
                 )
-                if (hasMemoryProposals) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 6.dp, end = 6.dp)
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(colors.attDot),
-                    )
-                }
+                DropdownMenuItem(
+                    text = { Text(KettuStrings.t("New chat"), style = KettuType.rowTitle.copy(fontSize = 14.5.sp), color = colors.ink) },
+                    leadingIcon = { KettuIconView(icon = KettuIcon.NewSession, size = 16.dp, tint = colors.ink) },
+                    enabled = isOnline,
+                    onClick = {
+                        onMoreMenuChange(false)
+                        onNewChat()
+                    },
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = colors.line)
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = if (bot.paused) KettuStrings.tf("Resume %@", bot.name) else KettuStrings.tf("Pause %@", bot.name),
+                            style = KettuType.rowTitle.copy(fontSize = 14.5.sp),
+                            color = colors.ink,
+                        )
+                    },
+                    leadingIcon = {
+                        KettuIconView(
+                            icon = if (bot.paused) KettuIcon.Play else KettuIcon.Pause,
+                            size = 16.dp,
+                            tint = colors.ink,
+                        )
+                    },
+                    enabled = isOnline,
+                    onClick = {
+                        onMoreMenuChange(false)
+                        onTogglePause()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(KettuStrings.t("Settings"), style = KettuType.rowTitle.copy(fontSize = 14.5.sp), color = colors.ink) },
+                    leadingIcon = { KettuIconView(icon = KettuIcon.Settings, size = 16.dp, tint = colors.ink) },
+                    onClick = {
+                        onMoreMenuChange(false)
+                        onOpenSettings()
+                    },
+                )
             }
         }
     }
@@ -1198,8 +1715,8 @@ private fun BotChatRowItem(
             Box {
                 Surface(
                     shape = rowShape,
-                    color = colors.card,
-                    border = BorderStroke(0.5.dp, colors.line),
+                    color = if (colors.isDark) StarryTokens.DarkGlassCardTint.copy(alpha = 0.72f) else colors.card,
+                    border = BorderStroke(0.75.dp, colors.line),
                     modifier = Modifier
                         .fillMaxWidth()
                         .combinedClickable(

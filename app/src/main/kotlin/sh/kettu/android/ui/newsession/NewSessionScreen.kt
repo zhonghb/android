@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -80,15 +81,21 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -109,15 +116,18 @@ import sh.kettu.android.app.NewSessionTarget
 import sh.kettu.android.app.SessionRef
 import sh.kettu.android.app.TaskRef
 import sh.kettu.android.theme.AgentMark
+import sh.kettu.android.theme.HostSystemIcon
 import sh.kettu.android.theme.KettuIcon
 import sh.kettu.android.theme.KettuIconView
 import sh.kettu.android.theme.KettuType
 import sh.kettu.android.theme.LocalLanguageVersion
 import sh.kettu.android.theme.Palette
+import sh.kettu.android.ui.common.AttentionDot
 import sh.kettu.android.ui.common.DotMatrix
 import sh.kettu.android.ui.common.HostLinkVisual
 import sh.kettu.android.ui.common.KettuButton
 import sh.kettu.android.ui.common.KettuButtonStyle
+import sh.kettu.android.ui.common.KettuGlassStyle
 import sh.kettu.android.ui.common.LazyListKeyUtils
 import sh.kettu.android.ui.common.KettuCard
 import sh.kettu.android.ui.common.KettuGlassIconButton
@@ -125,9 +135,19 @@ import sh.kettu.android.ui.common.KettuSegmentedControl
 import sh.kettu.android.ui.common.KettuTag
 import sh.kettu.android.ui.common.LocalKettuHazeState
 import sh.kettu.android.ui.common.ModalBottomSheet
+import sh.kettu.android.ui.common.StarryGlassCard
+import sh.kettu.android.ui.common.StarryTokens
+import sh.kettu.android.ui.common.kettuGlass
 import sh.kettu.android.ui.common.kettuHazeSource
 import sh.kettu.android.ui.common.kettuPressScale
 import sh.kettu.android.ui.common.rememberKettuHazeState
+import sh.kettu.android.ui.home.displayTitle
+import sh.kettu.android.ui.home.formatShortAgo
+import sh.kettu.android.ui.home.projectDisplayName
+import sh.kettu.kit.model.ArtifactKind
+import sh.kettu.kit.model.SessionAttention
+import sh.kettu.kit.model.SessionOrigin
+import sh.kettu.kit.model.SessionStatus
 import sh.kettu.android.ui.composer.AttachmentPickMode
 import sh.kettu.android.ui.composer.ComposerAttachmentCardsStrip
 import sh.kettu.android.ui.composer.ComposerBottomBackdrop
@@ -243,6 +263,7 @@ private class NewSessionFormState(
     initialAgentUserSelected: Boolean,
     initialPendingExplicitAgentId: String?,
     initialDraft: String,
+    initialComposeKind: ComposeKind = ComposeKind.Session,
 ) {
     var nowMs by mutableLongStateOf(System.currentTimeMillis())
     var selectedHostId by mutableStateOf(initialHostId)
@@ -271,7 +292,7 @@ private class NewSessionFormState(
     var gitStatus by mutableStateOf<GitStatus?>(null)
     var loadingBranches by mutableStateOf(false)
 
-    var composeKind by mutableStateOf(ComposeKind.Session)
+    var composeKind by mutableStateOf(initialComposeKind)
     var workflowList by mutableStateOf<List<WorkflowEntry>>(emptyList())
     var loadingWorkflows by mutableStateOf(false)
     var selectedWorkflowId by mutableStateOf<String?>(null)
@@ -436,6 +457,11 @@ fun NewSessionScreen(
     target: NewSessionTarget,
     onBack: () -> Unit,
     onNavigate: (AppRoute) -> Unit,
+    embeddedLauncherMode: Boolean = false,
+    topContentPadding: Dp = 0.dp,
+    onOpenProjectsTree: (() -> Unit)? = null,
+    onOpenArtifacts: (() -> Unit)? = null,
+    aboveComposerSlot: (@Composable () -> Unit)? = null,
 ) {
     @Suppress("UNUSED_VARIABLE")
     val langVersion = LocalLanguageVersion.current
@@ -486,6 +512,7 @@ fun NewSessionScreen(
             initialAgentUserSelected = explicitMatched,
             initialPendingExplicitAgentId = if (keepPendingExplicit) explicitTargetAgent else null,
             initialDraft = target.draft,
+            initialComposeKind = if (target.initialWorkflow && !embeddedLauncherMode) ComposeKind.Workflow else ComposeKind.Session,
         )
     }
 
@@ -919,122 +946,186 @@ fun NewSessionScreen(
             branchError = branchError,
             preparedController = preparedController,
             attachmentsController = attachmentsController,
+            clearDraftOnSuccess = embeddedLauncherMode,
             onNavigate = onNavigate,
         )
     }
 
-    val hazeState = rememberKettuHazeState()
+    val parentHazeState = LocalKettuHazeState.current
+    val hazeState = if (embeddedLauncherMode && parentHazeState != null) {
+        parentHazeState
+    } else {
+        rememberKettuHazeState()
+    }
     val density = LocalDensity.current
     val listBottomPadding = with(density) { form.bottomTrayHeightPx.toDp() } + 14.dp
 
-    CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.app)
-                .topSafeInsetPadding(),
-        ) {
-            // Top bar: circular glass Close + centered Session | Workflow segmented control
-            Box(
+    if (embeddedLauncherMode) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            StarrySessionLauncherBody(
+                app = app,
+                form = form,
+                hosts = ui.hosts,
+                onlineHosts = onlineHosts,
+                hostStates = hostStates,
+                selectedHost = selectedHost,
+                selectedHostState = selectedHostState,
+                selectedAgent = selectedAgent,
+                noAgent = noAgent,
+                profileName = accountStatus.accountOrNull?.profile?.name,
+                regionSnapshot = regionSnapshot,
+                topContentPadding = topContentPadding,
+                listBottomPadding = listBottomPadding,
+                onOpenProjectsTree = onOpenProjectsTree ?: { onNavigate(AppRoute.ProjectsTree) },
+                onOpenArtifacts = onOpenArtifacts ?: { onNavigate(AppRoute.ArtifactsList) },
+                onNavigate = onNavigate,
                 modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .kettuHazeSource(hazeState, zIndex = 0f),
+            )
+
+            NewSessionComposerBar(
+                form = form,
+                selectedHost = selectedHost,
+                selectedHostState = selectedHostState,
+                onlineHosts = onlineHosts,
+                isOnline = isOnline,
+                returnToSend = ui.returnToSend,
+                noAgent = noAgent,
+                canSend = canSend,
+                pillsState = pillsState,
+                attachmentsState = attachmentsState,
+                availableSlashCommands = availableSlashCommands,
+                activeSlashTrigger = activeSlashTrigger,
+                inlineSlashCommands = inlineSlashCommands,
+                activeAtTrigger = activeAtTrigger,
+                inlineMentionFiles = inlineMentionFiles,
+                editorFocusRequester = editorFocusRequester,
+                onRemoveAttachment = { id ->
+                    form.errorText = null
+                    attachmentsController.remove(id)
+                },
+                onDismissAttachmentErrors = { attachmentsController.dismissErrors() },
+                onSubmit = onSubmit,
+                aboveTray = aboveComposerSlot,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(54.dp)
-                    .padding(horizontal = 8.dp),
+                    .imePadding()
+                    .onSizeChanged { form.bottomTrayHeightPx = it.height },
+            )
+        }
+    } else {
+        CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.app)
+                    .topSafeInsetPadding(),
             ) {
-                KettuGlassIconButton(
-                    icon = KettuIcon.Close,
-                    contentDescription = KettuStrings.t("Close"),
-                    onClick = onBack,
-                    iconSize = 17.dp,
-                    hazeState = null,
-                    modifier = Modifier.align(Alignment.CenterStart),
-                )
-                if (onlineHosts.isNotEmpty()) {
-                    KettuSegmentedControl(
-                        options = listOf(
-                            ComposeKind.Session to KettuStrings.t("Session"),
-                            ComposeKind.Workflow to KettuStrings.t("Workflow"),
-                        ),
-                        selected = form.composeKind,
-                        onSelect = { form.composeKind = it },
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .widthIn(min = 176.dp, max = 210.dp),
+                // Top bar: circular glass Close + centered Session | Workflow segmented control
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .padding(horizontal = 8.dp),
+                ) {
+                    KettuGlassIconButton(
+                        icon = KettuIcon.Close,
+                        contentDescription = KettuStrings.t("Close"),
+                        onClick = onBack,
+                        iconSize = 17.dp,
+                        hazeState = null,
+                        modifier = Modifier.align(Alignment.CenterStart),
                     )
-                } else {
-                    Text(
-                        text = KettuStrings.t("New session"),
-                        style = KettuType.navTitle,
-                        color = colors.ink,
-                        modifier = Modifier.align(Alignment.Center),
+                    if (onlineHosts.isNotEmpty()) {
+                        KettuSegmentedControl(
+                            options = listOf(
+                                ComposeKind.Session to KettuStrings.t("Session"),
+                                ComposeKind.Workflow to KettuStrings.t("Workflow"),
+                            ),
+                            selected = form.composeKind,
+                            onSelect = { form.composeKind = it },
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .widthIn(min = 176.dp, max = 210.dp),
+                        )
+                    } else {
+                        Text(
+                            text = KettuStrings.t("New session"),
+                            style = KettuType.navTitle,
+                            color = colors.ink,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    NewSessionBodyList(
+                        app = app,
+                        form = form,
+                        hosts = ui.hosts,
+                        onlineHosts = onlineHosts,
+                        hostStates = hostStates,
+                        selectedHost = selectedHost,
+                        selectedHostState = selectedHostState,
+                        usableAgents = usableAgents,
+                        allVisibleAgentsCount = allVisibleAgentsCount,
+                        noAgent = noAgent,
+                        customFullBranch = customFullBranch,
+                        branchError = branchError,
+                        profileName = accountStatus.accountOrNull?.profile?.name,
+                        starDismissed = ui.starDismissed,
+                        attachmentsEmpty = attachmentsState.isEmpty,
+                        regionSnapshot = regionSnapshot,
+                        listBottomPadding = listBottomPadding,
+                        onSwitchHost = { next ->
+                            val nextState = hostStates[next.id] ?: next.state.value
+                            form.switchHost(next, selectedHost?.id, selectedHostState, nextState, attachmentsController)
+                        },
+                        onBack = onBack,
+                        onNavigate = onNavigate,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .imePadding()
+                            .kettuHazeSource(hazeState),
+                    )
+
+                    NewSessionComposerBar(
+                        form = form,
+                        selectedHost = selectedHost,
+                        selectedHostState = selectedHostState,
+                        onlineHosts = onlineHosts,
+                        isOnline = isOnline,
+                        returnToSend = ui.returnToSend,
+                        noAgent = noAgent,
+                        canSend = canSend,
+                        pillsState = pillsState,
+                        attachmentsState = attachmentsState,
+                        availableSlashCommands = availableSlashCommands,
+                        activeSlashTrigger = activeSlashTrigger,
+                        inlineSlashCommands = inlineSlashCommands,
+                        activeAtTrigger = activeAtTrigger,
+                        inlineMentionFiles = inlineMentionFiles,
+                        editorFocusRequester = editorFocusRequester,
+                        onRemoveAttachment = { id ->
+                            form.errorText = null
+                            attachmentsController.remove(id)
+                        },
+                        onDismissAttachmentErrors = { attachmentsController.dismissErrors() },
+                        onSubmit = onSubmit,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .imePadding()
+                            .onSizeChanged { form.bottomTrayHeightPx = it.height },
                     )
                 }
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                NewSessionBodyList(
-                    app = app,
-                    form = form,
-                    hosts = ui.hosts,
-                    onlineHosts = onlineHosts,
-                    hostStates = hostStates,
-                    selectedHost = selectedHost,
-                    selectedHostState = selectedHostState,
-                    usableAgents = usableAgents,
-                    allVisibleAgentsCount = allVisibleAgentsCount,
-                    noAgent = noAgent,
-                    customFullBranch = customFullBranch,
-                    branchError = branchError,
-                    profileName = accountStatus.accountOrNull?.profile?.name,
-                    starDismissed = ui.starDismissed,
-                    attachmentsEmpty = attachmentsState.isEmpty,
-                    regionSnapshot = regionSnapshot,
-                    listBottomPadding = listBottomPadding,
-                    onSwitchHost = { next ->
-                        val nextState = hostStates[next.id] ?: next.state.value
-                        form.switchHost(next, selectedHost?.id, selectedHostState, nextState, attachmentsController)
-                    },
-                    onBack = onBack,
-                    onNavigate = onNavigate,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .imePadding()
-                        .kettuHazeSource(hazeState),
-                )
-
-                NewSessionComposerBar(
-                    form = form,
-                    selectedHost = selectedHost,
-                    selectedHostState = selectedHostState,
-                    onlineHosts = onlineHosts,
-                    isOnline = isOnline,
-                    returnToSend = ui.returnToSend,
-                    noAgent = noAgent,
-                    canSend = canSend,
-                    pillsState = pillsState,
-                    attachmentsState = attachmentsState,
-                    availableSlashCommands = availableSlashCommands,
-                    activeSlashTrigger = activeSlashTrigger,
-                    inlineSlashCommands = inlineSlashCommands,
-                    activeAtTrigger = activeAtTrigger,
-                    inlineMentionFiles = inlineMentionFiles,
-                    editorFocusRequester = editorFocusRequester,
-                    onRemoveAttachment = { id ->
-                        form.errorText = null
-                        attachmentsController.remove(id)
-                    },
-                    onDismissAttachmentErrors = { attachmentsController.dismissErrors() },
-                    onSubmit = onSubmit,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .imePadding()
-                        .onSizeChanged { form.bottomTrayHeightPx = it.height },
-                )
             }
         }
     }
@@ -1091,6 +1182,7 @@ private fun submitNewSession(
     branchError: String?,
     preparedController: NewSessionPreparedSessionController,
     attachmentsController: NewSessionAttachmentsController,
+    clearDraftOnSuccess: Boolean = false,
     onNavigate: (AppRoute) -> Unit,
 ) {
     val h = host ?: return
@@ -1217,6 +1309,9 @@ private fun submitNewSession(
                 }
                 attachmentsController.markSent(pendingItems.map { it.id }.toSet())
                 form.pendingPluginMentions = emptyList()
+                if (clearDraftOnSuccess) {
+                    form.draftFieldValue = programmaticDraftValue("")
+                }
                 h.refreshAll()
                 form.submitting = false
                 onNavigate(AppRoute.Session(SessionRef(h.id, created.id)))
@@ -1224,6 +1319,554 @@ private fun submitNewSession(
                 uploaded.forEach { att -> launch { runCatching { h.client.removeAttachment(att.id) } } }
                 form.errorText = err.message ?: KettuStrings.t("Could not create session")
                 form.submitting = false
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarrySessionLauncherBody(
+    app: AppModel,
+    form: NewSessionFormState,
+    hosts: List<HostModel>,
+    onlineHosts: List<HostModel>,
+    hostStates: Map<String, HostUiState>,
+    selectedHost: HostModel?,
+    selectedHostState: HostUiState?,
+    selectedAgent: AgentStatus?,
+    noAgent: Boolean,
+    profileName: String?,
+    regionSnapshot: RelayRegionService.Snapshot,
+    topContentPadding: Dp,
+    listBottomPadding: Dp,
+    onOpenProjectsTree: () -> Unit,
+    onOpenArtifacts: () -> Unit,
+    onNavigate: (AppRoute) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Palette.colors
+    val seed = remember { Random.nextInt(1000) }
+    val greeting = remember(hosts, hostStates, profileName, form.nowMs / 60_000L, seed) {
+        val anyLoaded = hosts.any { hostStates[it.id]?.loaded == true }
+        val lastStarted = hosts.flatMap { hostStates[it.id]?.visibleSessions.orEmpty() }
+            .filter { it.origin == SessionOrigin.USER }
+            .maxOfOrNull { it.createdAt }
+        NewSessionGreetingLogic.greetingLine(
+            nowMs = form.nowMs,
+            lastStartedMs = lastStarted ?: if (anyLoaded) null else 0.0,
+            profileName = profileName,
+            seed = seed,
+        )
+    }
+
+    val isOnline = selectedHostState?.effectiveLinkVisual(form.nowMs) == HostLinkVisual.Online
+    val dateLabel = remember(form.nowMs / 60_000L, KettuStrings.currentLocale) {
+        val locale = if (KettuStrings.isChinese()) Locale.SIMPLIFIED_CHINESE else Locale.US
+        val pattern = if (KettuStrings.isChinese()) "EEE · M月d日" else "EEE · MMM d"
+        SimpleDateFormat(pattern, locale).format(Date(form.nowMs))
+    }
+    val statusText = when {
+        onlineHosts.isEmpty() || selectedHost == null || selectedHostState == null ->
+            if (KettuStrings.isChinese()) "$dateLabel · 暂无在线电脑" else "$dateLabel · No computer online"
+        !isOnline ->
+            if (KettuStrings.isChinese()) "$dateLabel · ${selectedHostState.name} 离线 · 点击重连" else "$dateLabel · ${selectedHostState.name} offline · Retry"
+        noAgent ->
+            if (KettuStrings.isChinese()) "$dateLabel · 尚未安装可用 Agent" else "$dateLabel · No agent installed"
+        form.agentNeedsChoice || selectedAgent == null ->
+            if (KettuStrings.isChinese()) "$dateLabel · 请选择 Agent" else "$dateLabel · Choose an agent"
+        else -> {
+            val ready = if (KettuStrings.isChinese()) "就绪" else "ready"
+            "$dateLabel · ${selectedAgent.name} $ready"
+        }
+    }
+    val statusDotColor = when {
+        onlineHosts.isEmpty() || !isOnline -> colors.faint
+        noAgent || form.agentNeedsChoice || selectedAgent == null -> colors.attDot
+        else -> colors.online
+    }
+
+    val recentSessions = remember(hosts, hostStates) {
+        LazyListKeyUtils.deduplicateByKey(
+            hosts.flatMap { host ->
+                val st = hostStates[host.id] ?: return@flatMap emptyList()
+                st.visibleSessions
+                    .filter { it.origin == SessionOrigin.USER && it.parentId == null && !st.isSessionArchived(it.id) }
+                    .map { Triple(host, st, it) }
+            }.sortedByDescending { it.third.updatedAt },
+        ) { "${it.first.id}/${it.third.id}" }.take(4)
+    }
+
+    val waitingBot = remember(hosts, hostStates) {
+        hosts.firstNotNullOfOrNull { host ->
+            val st = hostStates[host.id] ?: return@firstNotNullOfOrNull null
+            val b = st.bots.firstOrNull { it.needsYouCount > 0 } ?: return@firstNotNullOfOrNull null
+            Triple(host, st, b)
+        }
+    }
+
+    val severalHosts = hosts.size > 1
+    val currentProjectPath = form.effectiveProjectPath
+    val projectDisplayLabel = when {
+        form.projectNeedsChoice -> KettuStrings.t("Choose project")
+        form.noProject || currentProjectPath == null -> KettuStrings.t("No project")
+        else -> selectedHostState?.projectDisplayName(currentProjectPath)
+            ?: currentProjectPath.substringAfterLast('/')
+    }
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(
+            top = topContentPadding + 18.dp,
+            bottom = listBottomPadding,
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        // 1. Centered Hero + clickable status line (opens Agent picker or retries offline host)
+        item(key = "starry_hero") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = greeting,
+                    style = KettuType.proseGreeting.copy(
+                        fontSize = 27.sp,
+                        lineHeight = 34.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.ink,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            when {
+                                onlineHosts.isEmpty() -> onNavigate(AppRoute.AddComputer)
+                                !isOnline -> selectedHost?.remote?.retry()
+                                noAgent && selectedHost != null -> onNavigate(
+                                    AppRoute.HostManage(selectedHost.id, HostManagePage.Harnesses),
+                                )
+                                else -> form.activeSheet = NewSessionSheetKind.Agent
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(statusDotColor),
+                    )
+                    Text(
+                        text = statusText,
+                        style = KettuType.facts.copy(fontSize = 13.sp),
+                        color = colors.ink2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // 2. Centered Dual Context Pill: [ Computer ▾ | Project ▾ ] (no middle Claude Code card)
+        item(key = "starry_context_pill") {
+            if (onlineHosts.isNotEmpty() && selectedHost != null && selectedHostState != null) {
+                val pillShape = CircleShape
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .kettuGlass(
+                            shape = pillShape,
+                            style = KettuGlassStyle.Surface,
+                            tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.56f) else Color.Unspecified,
+                            borderWidth = 0.75.dp,
+                            shadowElevation = 8.dp,
+                        )
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Computer selector half
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { form.activeSheet = NewSessionSheetKind.Computer }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        HostSystemIcon(
+                            system = selectedHostState.platform,
+                            size = 13.dp,
+                            tint = colors.ink2,
+                        )
+                        Text(
+                            text = selectedHostState.name.ifBlank { KettuStrings.t("Computer") },
+                            style = KettuType.buttonSmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 112.dp),
+                        )
+                        KettuIconView(icon = KettuIcon.ChevronDown, size = 11.dp, tint = colors.ink3)
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .width(0.75.dp)
+                            .height(16.dp)
+                            .background(colors.line),
+                    )
+
+                    // Project selector half
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { form.activeSheet = NewSessionSheetKind.Project }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        KettuIconView(
+                            icon = KettuIcon.Folder,
+                            size = 13.dp,
+                            tint = if (form.projectNeedsChoice) colors.att else colors.folder,
+                        )
+                        Text(
+                            text = projectDisplayLabel,
+                            style = KettuType.buttonSmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                            color = if (form.projectNeedsChoice) colors.att else colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 148.dp),
+                        )
+                        if (form.worktree.enabled) {
+                            KettuIconView(icon = KettuIcon.Branch, size = 11.dp, tint = colors.control)
+                        }
+                        KettuIconView(icon = KettuIcon.ChevronDown, size = 11.dp, tint = colors.ink3)
+                    }
+                }
+            }
+        }
+
+        // 3. Offline / No Host fallback card when disconnected
+        if (onlineHosts.isEmpty() || selectedHost == null || selectedHostState == null) {
+            item(key = "starry_no_host") {
+                NewSessionNoHostCard(
+                    pairedHosts = hosts,
+                    hostStates = hostStates,
+                    regionSnapshot = regionSnapshot,
+                    relayMain = app.regions.main,
+                    nowMs = form.nowMs,
+                    onAddComputer = { onNavigate(AppRoute.AddComputer) },
+                )
+            }
+        }
+
+        // 4. Inset-grouped "Pick up where you left off" card (+ optional waiting Bot row & "All projects ›")
+        if (recentSessions.isNotEmpty() || waitingBot != null) {
+            item(key = "starry_pickup_group") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = KettuStrings.t("Pick up where you left off"),
+                            style = KettuType.section.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                            color = colors.ink2,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { heading() },
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenProjectsTree)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = if (KettuStrings.isChinese()) "全部项目" else KettuStrings.t("Projects"),
+                                style = KettuType.facts.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                                color = if (colors.isDark) StarryTokens.WarmGoldRim else colors.control,
+                            )
+                            KettuIconView(
+                                icon = KettuIcon.ChevronRight,
+                                size = 12.dp,
+                                tint = if (colors.isDark) StarryTokens.WarmGoldRim else colors.control,
+                            )
+                        }
+                    }
+
+                    StarryGlassCard(
+                        shape = RoundedCornerShape(20.dp),
+                        warmFocusBorder = waitingBot != null,
+                    ) {
+                        if (waitingBot != null) {
+                            val (botHost, _, bot) = waitingBot
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onNavigate(AppRoute.BotPage(botHost.id, bot.id)) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AttentionDot(size = 8.dp)
+                                KettuIconView(icon = KettuIcon.Bot, size = 17.dp, tint = colors.att)
+                                Text(
+                                    text = bot.name,
+                                    style = KettuType.rowTitle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+                                    color = colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (KettuStrings.isChinese()) {
+                                        "${bot.needsYouCount} 项待确认"
+                                    } else {
+                                        KettuStrings.tf("Waiting · %lld", bot.needsYouCount.toLong())
+                                    },
+                                    style = KettuType.tag.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.att,
+                                )
+                                KettuIconView(icon = KettuIcon.ChevronRight, size = 13.dp, tint = colors.ink3)
+                            }
+                            if (recentSessions.isNotEmpty()) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = colors.lineSubtle,
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                )
+                            }
+                        }
+
+                        recentSessions.forEachIndexed { idx, (host, st, summary) ->
+                            val projLabel = if (summary.scratch) {
+                                KettuStrings.t("No project")
+                            } else {
+                                st.projectDisplayName(summary.projectPath)
+                            }
+                            val waiting = summary.status == SessionStatus.AWAITING_PERMISSION || summary.permissionCount > 0
+                            val working = summary.status == SessionStatus.RUNNING || summary.status == SessionStatus.STARTING
+                            val errored = summary.status == SessionStatus.FAILED || summary.attention == SessionAttention.ERROR
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onNavigate(AppRoute.Session(SessionRef(host.id, summary.id))) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AgentMark(agentId = summary.agentId, size = 18.dp)
+                                Text(
+                                    text = summary.displayTitle,
+                                    style = KettuType.rowTitle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
+                                    color = colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    when {
+                                        waiting -> AttentionDot(size = 6.dp)
+                                        working -> DotMatrix(size = 9.dp, color = colors.fox, animated = true)
+                                        else -> Unit
+                                    }
+                                    Text(
+                                        text = when {
+                                            waiting -> KettuStrings.t("Waiting")
+                                            errored -> KettuStrings.t("Error")
+                                            else -> "$projLabel · ${formatShortAgo(summary.updatedAt, form.nowMs)}"
+                                        },
+                                        style = KettuType.tag.copy(fontSize = 12.sp),
+                                        color = when {
+                                            waiting -> colors.att
+                                            errored -> colors.danger
+                                            else -> colors.ink3
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 128.dp),
+                                    )
+                                    if (severalHosts) {
+                                        HostSystemIcon(system = st.platform, size = 11.dp, tint = colors.faint)
+                                    }
+                                }
+                            }
+                            if (idx < recentSessions.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = colors.lineSubtle,
+                                    modifier = Modifier.padding(start = 42.dp, end = 14.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Latest artifacts frosted glass horizontal strip
+        if (form.latestArtifacts.isNotEmpty()) {
+            item(key = "starry_latest_artifacts") {
+                StarryLatestArtifactsStrip(
+                    artifacts = form.latestArtifacts,
+                    nowMs = form.nowMs,
+                    onOpenArtifact = { hid, artId -> onNavigate(AppRoute.Artifact(hid, artId)) },
+                    onViewAll = onOpenArtifacts,
+                )
+            }
+        }
+
+        // Compact agent-setup notice when host is online but has zero usable agents
+        if (noAgent && selectedHost != null && selectedHostState != null) {
+            item(key = "starry_agent_guide") {
+                NewSessionAgentGuideCard(
+                    host = selectedHost,
+                    hostState = selectedHostState,
+                    onOpenAgentDetail = { aid -> onNavigate(AppRoute.AgentDetail(selectedHost.id, aid)) },
+                    onOpenManageAgents = {
+                        onNavigate(AppRoute.HostManage(selectedHost.id, HostManagePage.Harnesses))
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarryLatestArtifactsStrip(
+    artifacts: List<NewSessionArtifactItem>,
+    nowMs: Long,
+    onOpenArtifact: (hostId: String, artifactId: String) -> Unit,
+    onViewAll: () -> Unit,
+) {
+    val colors = Palette.colors
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = KettuStrings.t("Latest artifacts"),
+                style = KettuType.section.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                color = colors.ink2,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onViewAll)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = KettuStrings.t("View all"),
+                    style = KettuType.facts.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                    color = if (colors.isDark) StarryTokens.WarmGoldRim else colors.control,
+                )
+                KettuIconView(
+                    icon = KettuIcon.ChevronRight,
+                    size = 12.dp,
+                    tint = if (colors.isDark) StarryTokens.WarmGoldRim else colors.control,
+                )
+            }
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(artifacts, key = { "starry_art/${it.key}" }) { item ->
+                val shape = RoundedCornerShape(16.dp)
+                val (icon, tint, bg) = when (item.artifact.kind) {
+                    ArtifactKind.CANVAS -> Triple(KettuIcon.Shapes, colors.violet, colors.violetTint)
+                    ArtifactKind.WEB -> Triple(KettuIcon.Browser, colors.control, colors.controlTint)
+                    ArtifactKind.DOCUMENT -> Triple(KettuIcon.Doc, colors.ink2, colors.subtle)
+                    ArtifactKind.SLIDES -> Triple(KettuIcon.Slides, colors.warning, colors.warningTint)
+                    ArtifactKind.SHEET -> Triple(KettuIcon.Table, colors.ok, colors.successTint)
+                }
+                val projectLabel = if (item.artifact.scratch) {
+                    KettuStrings.t("No project")
+                } else {
+                    item.hostState.projectDisplayName(item.artifact.project)
+                }
+                Column(
+                    modifier = Modifier
+                        .width(204.dp)
+                        .kettuGlass(
+                            shape = shape,
+                            style = KettuGlassStyle.Surface,
+                            tint = if (colors.isDark) StarryTokens.DarkGlassCardTint.copy(alpha = 0.46f) else Color.Unspecified,
+                            borderWidth = 0.75.dp,
+                            shadowElevation = 6.dp,
+                        )
+                        .clickable { onOpenArtifact(item.host.id, item.artifact.id) }
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(bg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            KettuIconView(icon = icon, size = 14.dp, tint = tint)
+                        }
+                        Text(
+                            text = item.artifact.title.ifBlank { KettuStrings.t("Untitled") },
+                            style = KettuType.buttonSmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Text(
+                        text = "$projectLabel · ${formatShortAgo(item.artifact.updatedAt, nowMs)}",
+                        style = KettuType.tag.copy(fontSize = 11.5.sp),
+                        color = colors.ink3,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -1479,6 +2122,7 @@ private fun NewSessionComposerBar(
     onRemoveAttachment: (String) -> Unit,
     onDismissAttachmentErrors: () -> Unit,
     onSubmit: () -> Unit,
+    aboveTray: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = Palette.colors
@@ -1492,6 +2136,15 @@ private fun NewSessionComposerBar(
         surfaceColor = colors.app,
         applyBottomInsets = true,
     ) {
+        aboveTray?.let { slot ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                slot()
+            }
+        }
         form.errorText?.takeIf { it.isNotBlank() }?.let { err ->
             Row(
                 modifier = Modifier

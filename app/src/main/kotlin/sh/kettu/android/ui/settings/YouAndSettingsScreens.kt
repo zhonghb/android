@@ -142,6 +142,7 @@ import sh.kettu.android.ui.common.AccountAvatar
 import sh.kettu.android.ui.common.AlertDialog
 import sh.kettu.android.ui.common.ConcentricLimitRings
 import sh.kettu.android.ui.common.ConnectionStatusDot
+import sh.kettu.android.ui.common.DeepSpaceAmbientBackdrop
 import sh.kettu.android.ui.common.DotMatrix
 import sh.kettu.android.ui.common.HostLinkVisual
 import sh.kettu.android.ui.common.KettuButton
@@ -566,6 +567,7 @@ internal fun SettingsLazyPage(
                 .fillMaxSize()
                 .background(colors.desk),
         ) {
+            DeepSpaceAmbientBackdrop()
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -4492,27 +4494,41 @@ private fun AppearanceSettingsSubScreen(
                 }
             }
 
-            // 3. 底部导航栏标签开关（默认纯图标，对齐 iOS）
-            item(key = "tab_bar_labels") {
+            // 3. 首页样式（星空居中启动台 vs 经典项目树）与底部导航栏标签开关
+            item(key = "home_style_and_nav") {
                 SettingsGroupSection(
-                    header = if (KettuStrings.isChinese()) "导航栏" else "Navigation",
+                    header = if (KettuStrings.isChinese()) "首页与导航" else "Home & Navigation",
                     footer = if (KettuStrings.isChinese()) {
-                        "默认仅显示图标，与 iOS 保持一致；开启后在图标下方显示文字名称。"
+                        "星空启动台以居中聚焦方式整合会话与 Bots；也可随时切回经典 4-Tab 项目树布局。"
                     } else {
-                        "Icons only by default to match iOS. Turn on to show text labels below tab icons."
+                        "Starry Launcher puts focused Sessions & Bots front and center, or switch back to the classic 4-tab project tree anytime."
                     },
                 ) {
                     SettingsItemRow(
-                        title = if (KettuStrings.isChinese()) "底部导航栏显示文字" else "Show tab bar labels",
-                        icon = KettuIcon.Layers,
+                        title = if (KettuStrings.isChinese()) "星空居中启动台" else "Starry Launcher Home",
+                        icon = KettuIcon.Sparkles,
                         trailing = {
                             KettuSwitch(
-                                checked = ui.showTabBarLabels,
-                                onCheckedChange = { app.setShowTabBarLabels(it) },
+                                checked = ui.useStarryLauncher,
+                                onCheckedChange = { app.setUseStarryLauncher(it) },
                             )
                         },
-                        onClick = { app.setShowTabBarLabels(!ui.showTabBarLabels) },
+                        onClick = { app.setUseStarryLauncher(!ui.useStarryLauncher) },
                     )
+                    if (!ui.useStarryLauncher) {
+                        SettingsRowDivider()
+                        SettingsItemRow(
+                            title = if (KettuStrings.isChinese()) "底部导航栏显示文字" else "Show tab bar labels",
+                            icon = KettuIcon.Layers,
+                            trailing = {
+                                KettuSwitch(
+                                    checked = ui.showTabBarLabels,
+                                    onCheckedChange = { app.setShowTabBarLabels(it) },
+                                )
+                            },
+                            onClick = { app.setShowTabBarLabels(!ui.showTabBarLabels) },
+                        )
+                    }
                 }
             }
 
