@@ -273,9 +273,6 @@ data class MarketServer(
     /** 项目适用范围（null 代表全部项目）。 */
     val projects: McpProjects? get() = restField("projects")
 
-    /** 外部导入来源配置文件列表。 */
-    val importedFrom: List<McpConfigSource> get() = restField<List<McpConfigSource>>("importedFrom") ?: emptyList()
-
     /** 若由某个插件附带安装，返回所属插件 ID（兼容字符串或 `{id}` 对象形式）。 */
     val pluginId: String?
         get() {
@@ -1411,8 +1408,6 @@ data class MineVersion(
     )
 
     val live: Boolean get() = status == VersionStatus.LIVE
-    /** 仅 `REFUSED` 状态对外暴露拒绝原因。 */
-    val effectiveRefusal: Refusal? get() = if (status == VersionStatus.REFUSED) refusal else null
 }
 
 /** 当前账号自己发布的单个条目。 */
@@ -2195,9 +2190,6 @@ data class InstalledKettuPlugin(
     /** 插件声明的双向 Bot 渠道（优先读 `contents.botChannels`，兼容顶层 `botChannels`）。 */
     val declaredBotChannels: List<PluginBotChannelDecl>
         get() = contents.botChannels.ifEmpty { botChannels.orEmpty() }
-
-    /** 插件所属能力分类（优先顶层，回退 `contents.category`）。 */
-    val resolvedCategory: String? get() = category ?: contents.category
 
     /** 插件运行安全档位（优先顶层，回退 `contents.runtimeTier`）。 */
     val resolvedRuntimeTier: String? get() = runtimeTier ?: contents.runtimeTier

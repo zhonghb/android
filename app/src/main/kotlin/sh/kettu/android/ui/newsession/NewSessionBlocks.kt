@@ -66,7 +66,6 @@ import sh.kettu.kit.model.AgentStatus
 import sh.kettu.kit.model.GitStatus
 import sh.kettu.kit.model.KettuRole
 import sh.kettu.kit.model.Project
-import sh.kettu.kit.model.WorkflowEntry
 
 /** Compact v21 block heading with an optional trailing blue `"All N ›"` button. */
 @Composable
@@ -959,64 +958,6 @@ internal fun NewSessionAgentGuideCard(
                     style = KettuType.buttonSmall,
                     color = colors.control,
                 )
-            }
-        }
-    }
-}
-
-/** Workflow summary card in Workflow mode showing selected workflow & steps chain. */
-@Composable
-internal fun NewSessionWorkflowRowCard(
-    selectedEntry: WorkflowEntry?,
-    onChoose: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Palette.colors
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        NewSessionSectionHeader(title = KettuStrings.t("Workflow"))
-        KettuCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clickable(onClick = onChoose),
-            cornerRadius = 16.dp,
-            padding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
-            ) {
-                Box(modifier = Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                    KettuIconView(icon = KettuIcon.Workflow, size = 18.dp, tint = colors.iconInk)
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val wfName = selectedEntry?.workflow?.text()?.first
-                        ?: selectedEntry?.name
-                        ?: KettuStrings.t("Choose a workflow")
-                    Text(
-                        text = wfName,
-                        style = KettuType.rowTitle.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Medium),
-                        color = if (selectedEntry == null) colors.control else colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val stepChain = selectedEntry?.workflow?.steps?.joinToString(" → ") { it.name }
-                    Text(
-                        text = stepChain?.takeIf { it.isNotBlank() }
-                            ?: KettuStrings.t("Multi-step task on a new worktree"),
-                        style = KettuType.facts.copy(fontSize = 12.5.sp),
-                        color = colors.ink3,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                KettuIconView(icon = KettuIcon.ChevronRight, size = 15.dp, tint = colors.faint)
             }
         }
     }

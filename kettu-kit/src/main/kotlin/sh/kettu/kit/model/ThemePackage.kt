@@ -83,20 +83,6 @@ object KettuThemePath {
 
     fun isValidThemeId(id: String): Boolean = THEME_ID_REGEX.matches(id)
 
-    fun themeSlug(name: String): String {
-        val nfkd = Normalizer.normalize(name, Normalizer.Form.NFKD)
-        val ascii = buildString(nfkd.length) {
-            for (ch in nfkd) {
-                if (ch.code in 0x20..0x7E) append(ch.lowercaseChar())
-            }
-        }
-        return ascii
-            .replace(Regex("""[^a-z0-9]+"""), "-")
-            .trim('-')
-            .take(48)
-            .trimEnd('-')
-    }
-
     /** Whether a POSIX relative path stays strictly inside a theme package on all platforms. */
     fun safePackagePath(file: String): Boolean {
         if (file.isEmpty() || file.length > 512) return false

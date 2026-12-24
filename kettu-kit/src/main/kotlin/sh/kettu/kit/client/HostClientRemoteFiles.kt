@@ -289,13 +289,6 @@ suspend fun HostClient.fsMkdir(path: String) {
     send("fs.mkdir", buildJsonObject { put("path", path) })
 }
 
-suspend fun HostClient.fsRename(from: String, to: String) {
-    send("fs.rename", buildJsonObject {
-        put("from", from)
-        put("to", to)
-    })
-}
-
 /**
  * Deletes one or more host filesystem paths via `fs.delete`.
  *

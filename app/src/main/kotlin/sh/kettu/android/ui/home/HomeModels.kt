@@ -239,26 +239,6 @@ internal data class HomeProject(
         return null
     }
 
-    val unreadSessions: List<SessionSummary>
-        get() = buildList {
-            for (node in nodes) {
-                val main = node.session
-                if (main != null && main.attention == SessionAttention.UNREAD) add(main)
-                for (child in node.children) {
-                    val childSession = child.session
-                    if (childSession != null && childSession.attention == SessionAttention.UNREAD) add(childSession)
-                }
-            }
-        }
-
-    val unreadTasks: List<TaskSummary>
-        get() = buildList {
-            for (node in nodes) {
-                val task = node.task
-                if (task != null && task.unread) add(task)
-            }
-        }
-
     /** 零分配短路判断该项目是否存在未读会话或任务，避免触发临时列表分配。 */
     val hasUnread: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
         for (node in nodes) {
@@ -529,68 +509,6 @@ private val RESET_CROSS_DAY_ZH_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.SIMPLIFIED_CHINESE)
 private val RESET_CROSS_DAY_EN_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US)
-
-/**
- * Formats a future plan-limit reset timestamp in [zoneId] and the active app locale.
- * Same-day resets format as `HH:mm`; cross-day resets include the localized date and `HH:mm`.
- * Returns `null` when [resetsAtMs] is invalid or not strictly after [nowMs].
- */
-internal fun formatLimitResetTime(
-    resetsAtMs: Double,
-    nowMs: Long = System.currentTimeMillis(),
-    zoneId: ZoneId = ZoneId.systemDefault(),
-    isChinese: Boolean = KettuStrings.isChinese(),
-): String? {
-    if (
-        !resetsAtMs.isFinite() ||
-        resetsAtMs <= 0.0 ||
-        resetsAtMs <= nowMs.toDouble() ||
-        resetsAtMs >= Long.MAX_VALUE.toDouble()
-    ) {
-        return null
-    }
-    val resetEpochMs = resetsAtMs.toLong()
-    if (resetEpochMs <= nowMs) return null
-    return runCatching {
-        val nowDate = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
-        val target = Instant.ofEpochMilli(resetEpochMs).atZone(zoneId)
-        val formatter = when {
-            target.toLocalDate() == nowDate -> RESET_SAME_DAY_FORMATTER
-            isChinese -> RESET_CROSS_DAY_ZH_FORMATTER
-            else -> RESET_CROSS_DAY_EN_FORMATTER
-        }
-        target.format(formatter).takeIf { it.isNotBlank() }
-    }.getOrNull()
-}
-
-internal fun formatAbnormalTurnLine(
-    lastTurn: LastTurn?,
-    nowMs: Long = System.currentTimeMillis(),
-    zoneId: ZoneId = ZoneId.systemDefault(),
-): Pair<String, Boolean>? {
-    if (lastTurn == null) return null
-    return when (lastTurn.reason) {
-        LastTurn.Reason.LIMIT -> {
-            val label = lastTurn.limit?.label?.takeIf { it.isNotBlank() } ?: KettuStrings.t("Subscription plan")
-            val reset = lastTurn.limit?.resetsAt
-                ?.let { formatLimitResetTime(it, nowMs = nowMs, zoneId = zoneId) }
-                ?.takeIf { it.isNotBlank() }
-            val text = if (reset != null) {
-                KettuStrings.tf("%@ full until %@", label, reset)
-            } else {
-                KettuStrings.tf("%@ limit reached", label)
-            }
-            text to true
-        }
-        LastTurn.Reason.FAILED -> {
-            val firstLine = lastTurn.error?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() }
-                ?: KettuStrings.t("The last turn failed")
-            firstLine to true
-        }
-        LastTurn.Reason.CANCELLED -> KettuStrings.t("Cancelled") to false
-        else -> null
-    }
-}
 
 internal fun formatLimitResetShort(
     resetsAtMs: Double,

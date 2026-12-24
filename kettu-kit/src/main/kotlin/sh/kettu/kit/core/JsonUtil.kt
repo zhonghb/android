@@ -20,9 +20,6 @@ val KettuJson: Json = Json {
     explicitNulls = false
 }
 
-/** 便捷读取 JsonElement 字段的扩展，与 iOS JSONValue 语义保持一致。 */
-fun JsonElement?.objOrNull(): JsonObject? = this as? JsonObject
-fun JsonElement?.arrOrNull(): JsonArray? = this as? JsonArray
 fun JsonElement?.primOrNull(): JsonPrimitive? = this as? JsonPrimitive
 
 fun JsonElement?.str(key: String): String? =
@@ -48,9 +45,6 @@ fun JsonElement?.obj(key: String): JsonObject? =
 
 fun JsonElement?.arr(key: String): JsonArray? =
     (this as? JsonObject)?.get(key) as? JsonArray
-
-fun JsonElement?.strList(key: String): List<String> =
-    arr(key)?.mapNotNull { it.strVal() } ?: emptyList()
 
 /**
  * 解码主机 RPC 返回的二进制字节字段，统一兼容：

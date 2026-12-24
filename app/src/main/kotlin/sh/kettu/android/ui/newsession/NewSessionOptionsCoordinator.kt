@@ -101,6 +101,23 @@ internal fun resolveNewSessionOptions(
     )
 }
 
+/**
+ * The remembered [picks] a new session may start with: none the computer no longer offers, and not
+ * Full access while the user asks to verify it, which they did for the pick and not for every
+ * session after.
+ */
+internal fun reusableOptions(
+    picks: Map<String, ConfigValue>,
+    offered: List<ConfigOption>,
+    verifiesFullAccess: Boolean,
+): Map<String, ConfigValue> = picks.filter { (id, value) ->
+    val option = offered.firstOrNull { it.id == id }
+    val text = (value as? ConfigValue.Text)?.value.orEmpty()
+    // A level is offered per model, so it is matched to the model where it is shown.
+    val isOffered = option == null || option.category == ConfigOption.Category.THOUGHT_LEVEL || option.takes(value)
+    isOffered && !(verifiesFullAccess && isFullAccessMode(text, option?.choiceName(text).orEmpty()))
+}
+
 /** The model provider a new session starts on: the one picked here, else the agent's default. */
 internal fun newSessionProvider(
     draft: SessionProviderArg?,
@@ -160,27 +177,6 @@ internal fun shouldShowCodexSpeedUnavailableNotice(
     if (!harnessOf(agentId).equals("codex", ignoreCase = true)) return false
     val hasModel = options.any { it.category == ConfigOption.Category.MODEL && !it.isBoolean }
     return hasModel && options.none { it.isSpeedOption }
-}
-
-/**
- * Places speed options directly after `thought_level` (or after `model` when no effort control is
- * present) so reasoning effort and speed tier always appear together as independent controls in
- * the New Session options sheet.
- */
-internal fun orderNewSessionOptionsForSheet(options: List<ConfigOption>): List<ConfigOption> {
-    val speedOptions = options.filter { it.isSpeedOption }
-    if (speedOptions.isEmpty()) return options
-    val speedIds = speedOptions.map { it.id }.toSet()
-    val others = options.filterNot { it.id in speedIds }
-    val anchorIdx = others.indexOfLast { it.category == ConfigOption.Category.THOUGHT_LEVEL }
-        .takeIf { it >= 0 }
-        ?: others.indexOfLast { it.category == ConfigOption.Category.MODEL }
-    if (anchorIdx < 0) return options
-    return buildList(options.size) {
-        addAll(others.subList(0, anchorIdx + 1))
-        addAll(speedOptions)
-        addAll(others.subList(anchorIdx + 1, others.size))
-    }
 }
 
 /** Presentation model for the standalone permission mode pill in New Session. */
@@ -308,6 +304,8 @@ internal data class NewSessionPreparedState(
 internal class NewSessionPreparedSessionController(
     private val scope: CoroutineScope,
     private val maxReprepareAttempts: Int = DEFAULT_MAX_REPREPARE_ATTEMPTS,
+    /** The options an agent starts with on a computer, before the user picks any here. */
+    private val initialPicks: (host: HostModel, agentId: String) -> Map<String, ConfigValue> = { _, _ -> emptyMap() },
 ) {
     companion object {
         internal const val DEFAULT_MAX_REPREPARE_ATTEMPTS: Int = 2
@@ -329,6 +327,9 @@ internal class NewSessionPreparedSessionController(
     private val optionQueueMutex = Mutex()
     private val inFlightOptionJobs = LinkedHashSet<Job>()
     private val desiredPicks = LinkedHashMap<String, ConfigValue>()
+
+    /** Every option picked for the current agent, those the prepared session already has among them. */
+    val chosenOptions: Map<String, ConfigValue> get() = LinkedHashMap(desiredPicks)
 
     private var currentHost: HostModel? = null
     private var currentAgentId: String? = null
@@ -379,6 +380,7 @@ internal class NewSessionPreparedSessionController(
         }
         if (scopeChanged) {
             desiredPicks.clear()
+            if (host != null && !agentId.isNullOrBlank()) desiredPicks.putAll(initialPicks(host, agentId))
             selectedProvider = null
         }
         prepareJob?.cancel()
@@ -407,7 +409,7 @@ internal class NewSessionPreparedSessionController(
                 preparedSessionId = null,
                 preparing = shouldPrepare,
                 refreshingModelOptions = false,
-                optionPicks = if (scopeChanged) emptyMap() else cur.optionPicks,
+                optionPicks = if (scopeChanged) chosenOptions else cur.optionPicks,
                 error = null,
             )
         }

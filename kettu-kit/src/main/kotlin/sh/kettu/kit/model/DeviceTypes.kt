@@ -142,9 +142,6 @@ data class MobileDevice(
     /** 是否为虚拟设备（模拟器或仿真器）。 */
     val isVirtual: Boolean get() = kind != Kind.PHYSICAL
 
-    /** 是否支持双指触控（Android 设备及 iOS 真机支持，iOS 模拟器仅支持单指）。 */
-    val takesTwoFingers: Boolean get() = platform == Platform.ANDROID || kind == Kind.PHYSICAL
-
     companion object {
         /** 容错解码设备列表，跳过无法识别的新设备条目而不致整个列表失败。 */
         fun listFromJson(json: JsonElement?): List<MobileDevice> {
@@ -442,40 +439,6 @@ sealed class MobileDeviceEvent {
                 else -> Other(type)
             }
         }
-    }
-}
-
-/** 移动设备投屏流控与文本切片常量。 */
-object MobileDeviceFlow {
-    /** 未确认帧上限，超过后主机自动跳至下一关键帧。 */
-    const val WINDOW = 8
-    /** 单次文本输入最大 UTF-16 码元数。 */
-    const val MAX_TEXT = 4096
-
-    /** 按主机协议清洗非法控制字符（保留 Tab 和 LF）并按不超过 [MAX_TEXT] UTF-16 单元分片（不截断代理对）。 */
-    fun textPieces(text: String): List<String> {
-        val pieces = mutableListOf<String>()
-        val current = StringBuilder()
-        var i = 0
-        while (i < text.length) {
-            val cp = text.codePointAt(i)
-            val charCount = Character.charCount(cp)
-            i += charCount
-            if (!isAllowed(cp)) continue
-            if (current.length + charCount > MAX_TEXT && current.isNotEmpty()) {
-                pieces.add(current.toString())
-                current.setLength(0)
-            }
-            current.appendCodePoint(cp)
-        }
-        if (current.isNotEmpty()) pieces.add(current.toString())
-        return pieces
-    }
-
-    private fun isAllowed(codePoint: Int): Boolean = when (codePoint) {
-        0x09, 0x0A -> true
-        in 0x00..0x1F, 0x7F -> false
-        else -> true
     }
 }
 

@@ -80,11 +80,6 @@ sealed class PluginFormValue {
     data class TextVal(val value: String) : PluginFormValue()
     data class BoolVal(val value: Boolean) : PluginFormValue()
 
-    fun toSettingValue(): PluginSettingValue = when (this) {
-        is TextVal -> PluginSettingValue.TextVal(value)
-        is BoolVal -> PluginSettingValue.BoolVal(value)
-    }
-
     fun toJsonElement(): JsonElement = when (this) {
         is TextVal -> JsonPrimitive(value)
         is BoolVal -> JsonPrimitive(value)

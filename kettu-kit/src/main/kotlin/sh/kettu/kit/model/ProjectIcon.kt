@@ -260,9 +260,6 @@ sealed class ProjectIcon {
          */
         fun extractSingleEmoji(raw: String): String? = ProjectEmojiValidator.extractSingleEmoji(raw)
 
-        /** Returns true when [value] is a single valid project emoji grapheme. */
-        fun isValidEmoji(value: String?): Boolean = value != null && extractSingleEmoji(value) != null
-
         /** Returns true when [value] is a safe cached project icon filename (`<hex>.png|webp|svg`). */
         fun isValidImageFile(value: String?): Boolean =
             value != null && IMAGE_FILE_REGEX.matchEntire(value) != null
@@ -491,28 +488,6 @@ object ProjectIconSerializer : KSerializer<ProjectIcon> {
         val element = jsonDecoder.decodeJsonElement()
         return ProjectIcon.parse(element)
             ?: throw SerializationException("Invalid ProjectIcon payload: $element")
-    }
-}
-
-/**
- * Lenient nullable serializer for [Project.icon]. Falls back to `null` when decoding absent, null,
- * malformed, or unrecognized future icon payloads so project list sync and disk cache never fail.
- */
-object LenientProjectIconSerializer : KSerializer<ProjectIcon?> {
-    override val descriptor: SerialDescriptor = buildClassSerialDescriptor("sh.kettu.kit.model.LenientProjectIcon")
-
-    override fun serialize(encoder: Encoder, value: ProjectIcon?) {
-        val jsonEncoder = encoder as? JsonEncoder
-            ?: throw SerializationException("LenientProjectIconSerializer only supports JSON encoding")
-        jsonEncoder.encodeJsonElement(value?.toWireJson() ?: JsonNull)
-    }
-
-    override fun deserialize(decoder: Decoder): ProjectIcon? {
-        val jsonDecoder = decoder as? JsonDecoder
-            ?: throw SerializationException("LenientProjectIconSerializer only supports JSON decoding")
-        val element = jsonDecoder.decodeJsonElement()
-        if (element is JsonNull) return null
-        return ProjectIcon.parse(element)
     }
 }
 

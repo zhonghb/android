@@ -3593,12 +3593,6 @@ internal data class ComposerFooterModel(
     val projectSegment: String,
     val metrics: List<ComposerFooterMetric>,
 ) {
-    val placeLabel: String
-        get() = when {
-            hostName.isNotEmpty() && projectSegment.isNotEmpty() -> "$hostName \u00B7 $projectSegment"
-            hostName.isNotEmpty() -> hostName
-            else -> projectSegment
-        }
 }
 
 /** Progressive degradation tiers for trailing tray metrics on constrained widths. */

@@ -41,6 +41,7 @@ import sh.kettu.android.theme.KettuTheme
 import sh.kettu.android.theme.Palette
 import sh.kettu.android.theme.SystemBarsFollowTheme
 import sh.kettu.android.ui.common.AppOrientationLock
+import sh.kettu.android.ui.common.GalaxyArtwork
 import sh.kettu.android.ui.common.LocalAppLocked
 import sh.kettu.android.ui.settings.createSecureScreenObserver
 import sh.kettu.kit.model.ExternalShortcutDestination
@@ -70,6 +71,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Traces.section(Traces.START_ACTIVITY) {
+            GalaxyArtwork.preload(this)
             installSplashScreen()
             super.onCreate(savedInstanceState)
             // 手机默认锁定竖屏，仅在查看器内动态放开横屏；平板自由旋转（对齐 iOS OrientationLock）

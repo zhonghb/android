@@ -2904,13 +2904,6 @@ class SessionModel(
         editDraft { it.copy(summarizeBeforeSwitch = on) }
     }
 
-    fun unqueuePrompt(id: String) {
-        scope.launch {
-            runCatching { host.client.unqueue(ref.sessionId, id) }
-                .onFailure { host.reportActionError(it.message) }
-        }
-    }
-
     /** Removes a queued prompt and cleans up any uploaded attachments carried by it. */
     fun removeQueuedPrompt(prompt: QueuedPrompt) {
         scope.launch {

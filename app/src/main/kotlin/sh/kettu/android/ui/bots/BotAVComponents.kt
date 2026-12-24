@@ -63,7 +63,6 @@ import sh.kettu.android.ui.common.DotMatrix
 import sh.kettu.android.ui.common.HostLinkVisual
 import sh.kettu.android.ui.common.KettuButton
 import sh.kettu.android.ui.common.KettuButtonStyle
-import sh.kettu.android.ui.common.KettuGlassIconButton
 import sh.kettu.android.ui.common.ModalBottomSheet
 import sh.kettu.android.ui.hosts.MemoryDegradedLayerCard
 import sh.kettu.android.ui.hosts.MemorySourcePill
@@ -905,131 +904,6 @@ private fun BotAVSegmentFooterRow(
 }
 
 /**
- * Top-right status capsule inside [BotChatScreen] (Desktop A·V hidden-column equivalent):
- * priority Offline > Paused > Waiting(count) > Working(count) > Idle icon button.
- * Tapping opens [BotColumnSheet].
- */
-@Composable
-fun BotStatusCapsuleButton(
-    online: Boolean,
-    paused: Boolean,
-    waitingCount: Int,
-    activeCount: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Palette.colors
-    when (val state = resolveBotStatusCapsule(online, paused, waitingCount, activeCount)) {
-        BotStatusCapsuleState.Idle -> {
-            KettuGlassIconButton(
-                icon = KettuIcon.Panel,
-                contentDescription = KettuStrings.t("Bot overview"),
-                onClick = onClick,
-                iconSize = 17.dp,
-                hazeState = null,
-                modifier = modifier,
-            )
-        }
-
-        BotStatusCapsuleState.Offline -> {
-            Surface(
-                modifier = modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onClick),
-                shape = CircleShape,
-                color = colors.subtle,
-                border = BorderStroke(0.5.dp, colors.line),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    KettuIconView(icon = KettuIcon.WifiOff, size = 12.dp, tint = colors.ink3)
-                    Text(
-                        text = KettuStrings.t("Offline"),
-                        style = KettuType.tag.copy(fontWeight = FontWeight.Medium),
-                        color = colors.ink3,
-                    )
-                }
-            }
-        }
-
-        BotStatusCapsuleState.Paused -> {
-            Surface(
-                modifier = modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onClick),
-                shape = CircleShape,
-                color = colors.warningTint,
-                border = BorderStroke(0.5.dp, colors.warning.copy(alpha = 0.4f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    KettuIconView(icon = KettuIcon.Pause, size = 12.dp, tint = colors.warning)
-                    Text(
-                        text = KettuStrings.t("Paused"),
-                        style = KettuType.tag.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.warning,
-                    )
-                }
-            }
-        }
-
-        is BotStatusCapsuleState.Waiting -> {
-            Surface(
-                modifier = modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onClick),
-                shape = CircleShape,
-                color = colors.attTint,
-                border = BorderStroke(0.5.dp, colors.attRing),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    AttentionDot(size = 7.dp)
-                    Text(
-                        text = KettuStrings.tf("Waiting · %lld", state.count.toLong()),
-                        style = KettuType.tag.copy(fontWeight = FontWeight.SemiBold).tabular,
-                        color = colors.att,
-                    )
-                }
-            }
-        }
-
-        is BotStatusCapsuleState.Working -> {
-            Surface(
-                modifier = modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onClick),
-                shape = CircleShape,
-                color = colors.subtle,
-                border = BorderStroke(0.5.dp, colors.line),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    DotMatrix(size = 11.dp, color = colors.fox, animated = true)
-                    Text(
-                        text = KettuStrings.tf("Working · %lld", state.count.toLong()),
-                        style = KettuType.tag.copy(fontWeight = FontWeight.SemiBold).tabular,
-                        color = colors.ink,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
  * Modal sheet opened when tapping the Bot chat title chevron:
  * lets users switch among open chats & channels, create a new chat, browse archived chats,
  * or manage the current chat (rename, set default, archive/restore, delete).
@@ -1370,7 +1244,7 @@ private fun BotSwitcherActionRow(
 }
 
 /**
- * Large modal sheet opened from [BotStatusCapsuleButton] inside [BotChatScreen]
+ * Large modal sheet opened from the top bar of [BotChatScreen]
  * (phone equivalent of Desktop's right-hand Bot column).
  */
 @OptIn(ExperimentalMaterial3Api::class)

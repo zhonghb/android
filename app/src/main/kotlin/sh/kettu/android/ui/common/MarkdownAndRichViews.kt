@@ -166,13 +166,6 @@ sealed interface MdBlock {
     data object Rule : MdBlock
 }
 
-/** Splits Markdown text into structured blocks, keeping streaming output stable without flicker. */
-fun parseMarkdownBlocks(source: String, streaming: Boolean = false): List<MdBlock> {
-    if (source.isBlank()) return emptyList()
-    val normalized = if ('\r' in source) source.replace("\r\n", "\n") else source
-    return parseMarkdownTail(normalized, startOffset = 0, streaming = streaming).blocks
-}
-
 private data class LineSpan(
     val text: String,
     val nextLineStart: Int,
@@ -189,7 +182,7 @@ private data class TailParseResult(
  * 面向流式回复的增量 Markdown 块级解析器。
  * 当新文本以前一次输入为前缀追加时，复用已经由换行/空行稳定闭合的前缀块，
  * 仅对末尾仍在增长的尾部切片重解析；遇到未闭合代码块或跨行 `$$` 公式块时停止推进提交点，
- * 保证任意分块喂入的结果与全量 [parseMarkdownBlocks] 逐块完全一致。
+ * 保证任意分块喂入的结果与全量解析逐块完全一致。
  */
 internal class IncrementalMarkdownParser {
     private var lastNormalized: String = ""

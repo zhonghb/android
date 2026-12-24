@@ -89,17 +89,3 @@ suspend fun HostClient.pluginPanelViewAction(
         if (!projectPath.isNullOrEmpty()) put("projectPath", projectPath)
     },
 )
-
-/** Runs a plugin command-palette action (`plugins.actionRun`). */
-suspend fun HostClient.pluginPanelActionRun(
-    pluginId: String,
-    actionId: String,
-    input: JsonElement? = null,
-): PluginViewActionResult = call(
-    "plugins.actionRun",
-    buildJsonObject {
-        put("pluginId", pluginId)
-        put("actionId", actionId)
-        if (input != null) put("input", input)
-    },
-)

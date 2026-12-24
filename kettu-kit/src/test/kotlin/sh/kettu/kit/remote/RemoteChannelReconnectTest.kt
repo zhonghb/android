@@ -1027,6 +1027,69 @@ class RemoteChannelReconnectTest {
     }
 
     @Test
+    fun `a computer added while signed out is not filed under the computer's account`(): Unit = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("kettu-signed-out-pairing").toFile()
+        val hostKey = NoiseKeyPair.generate()
+        val deviceKey = NoiseKeyPair.generate()
+        val secret = ByteArray(32) { it.toByte() }
+        val address = DirectAddress("127.0.0.1", 42420)
+        val store = KnownHostStore(java.io.File(dir, "known-hosts.json"))
+        // Left from a time this device was signed in: adding it again has to bring it back.
+        store.save(testHost(hostKey = hostKey, addresses = listOf(address)).copy(accountId = "acct_computer"))
+        val first = java.util.concurrent.atomic.AtomicBoolean(true)
+        val serverJobs = Collections.synchronizedList(mutableListOf<kotlinx.coroutines.Job>())
+        val transports = Collections.synchronizedList(mutableListOf<MemoryTransport>())
+        val channel = RemoteChannel(
+            pairingCode = PairingCode.create(hostKey.publicKey, secret, listOf(address)),
+            device = PairingDevice("Pixel", "Android"),
+            client = testClient.copy(account = null),
+            deviceKey = { deviceKey },
+            store = store,
+            timing = RemoteChannel.Timing(attemptMs = 3_000L, backoffMs = 50L, maxBackoffMs = 200L),
+        ) {
+            val (cMem, sMem) = MemoryTransport.pair()
+            transports += sMem
+            val pairing = first.getAndSet(false)
+            serverJobs += launch(Dispatchers.Default) {
+                try {
+                    val hs = NoiseHandshake(
+                        pattern = if (pairing) NoisePattern.IKpsk1 else NoisePattern.IK,
+                        role = NoiseHandshake.Role.Responder { true },
+                        staticKey = hostKey,
+                        psk = if (pairing) secret else null,
+                    )
+                    hs.readMessage(sMem.receive())
+                    sMem.send(hs.writeMessage())
+                    val ch = NoiseChannel(hs.split())
+                    ch.open(sMem.receive())
+                    sendJson(sMem, ch, welcomeJson(account = "acct_computer", resumeToken = null))
+                    delay(10_000L)
+                } catch (_: Throwable) {
+                } finally {
+                    sMem.close()
+                }
+            }
+            cMem
+        }
+        try {
+            val paired = withTimeout(10_000L) { channel.pair { } }
+            assertNull(paired.accountId)
+            assertEquals(1, store.accountGroups(null).current.size)
+
+            // Nor once it reconnects.
+            transports.first().close()
+            withTimeout(10_000L) { channel.connectionState.first { it !is ConnectionState.Online } }
+            withTimeout(10_000L) { channel.connectionState.first { it is ConnectionState.Online } }
+            assertNull(channel.host.accountId)
+            assertEquals(1, store.accountGroups(null).current.size)
+        } finally {
+            channel.stop()
+            serverJobs.forEach { it.cancel() }
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `background keepalive keeps heartbeat active, reconnects on transient drop, and avoids foreground teardown`(): Unit = runBlocking {
         val hostKey = NoiseKeyPair.generate()
         val deviceKey = NoiseKeyPair.generate()

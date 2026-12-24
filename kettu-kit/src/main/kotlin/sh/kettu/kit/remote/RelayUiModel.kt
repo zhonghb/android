@@ -78,23 +78,6 @@ object RelayUiModel {
         val main: ListedRegion?,
     )
 
-    /** Splits verified regions into paid Official, free Community Sponsored Pool, and fallback Main. */
-    fun groupCloudRegions(regions: List<ListedRegion>): GroupedCloudRegions {
-        val official = ArrayList<ListedRegion>()
-        val community = ArrayList<ListedRegion>()
-        var main: ListedRegion? = null
-        for (region in regions) {
-            if (region.id == "main") {
-                main = region
-            } else if (region.effectiveGroup == RelayGroup.OFFICIAL) {
-                official.add(region)
-            } else {
-                community.add(region)
-            }
-        }
-        return GroupedCloudRegions(official = official, community = community, main = main)
-    }
-
     /**
      * Builds the unified ordered Relay Combination list from host settings, live runtime status,
      * and account entitlement (`hasOfficialEntitlement`).
@@ -222,32 +205,4 @@ object RelayUiModel {
         )
     }
 
-    /** Evaluates whether disabling or removing [targetSlot] disables the last relay or risks offline devices. */
-    fun evaluateMultiRelayDisableWarning(
-        entries: List<RelayChainEntry>,
-        targetSlot: String,
-        status: RemoteAccessStatus?,
-        excludingDeviceId: String? = null,
-    ): MultiRelayWarning? {
-        val activeEnabled = entries.filter { it.enabled && !it.locked }
-        if (activeEnabled.none { it.slot == targetSlot }) return null
-        val remainingCount = activeEnabled.count { it.slot != targetSlot }
-        val offline = status?.offlinePairedDevices(excludingDeviceId).orEmpty()
-        if (remainingCount > 0 && offline.isEmpty()) return null
-        return MultiRelayWarning(
-            disablesLastRelay = remainingCount == 0,
-            offlineDevices = offline,
-        )
-    }
-
-    /** Converts a host policy slot token (`"official"`, `"community"`, `"own:<origin>"`) into a [HostRelayPreference]. */
-    fun hostPreferenceFromSlot(slot: String): HostRelayPreference = when {
-        slot == "official" -> HostRelayPreference.PREFER_OFFICIAL
-        slot == "community" -> HostRelayPreference.PREFER_COMMUNITY
-        slot.startsWith("own:") -> {
-            val origin = Relay.origin(slot.removePrefix("own:"))
-            if (origin != null) HostRelayPreference.PreferOwn(origin) else HostRelayPreference.FOLLOW
-        }
-        else -> HostRelayPreference.FOLLOW
-    }
 }

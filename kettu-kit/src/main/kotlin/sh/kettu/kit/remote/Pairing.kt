@@ -800,19 +800,6 @@ object Discovery {
         fetch = { _, url, tok -> fetch(url, tok) },
     )
 
-    /** 便捷重载：直接传入已配对主机的 32 字节公钥集合。 */
-    suspend fun accountHostsByKeys(
-        relays: List<String>,
-        token: String?,
-        paired: Collection<ByteArray>,
-        fetch: suspend (url: String, token: String) -> Pair<Int, ByteArray> = ::defaultFetch,
-    ): AccountHosts = accountHosts(
-        relays = relays,
-        token = token,
-        pairedPublicKeys = paired.map { HexCodec.encode(it) }.toSet(),
-        fetch = fetch,
-    )
-
     /**
      * 通过自建中继的 `GET /v1/hosts` 免账号发现同一自建中继下的在线电脑：
      * - 严格校验 `OwnRelay.problem(url) == null`（拦截官方域名与非回环明文 HTTP）且 `key` 合法；

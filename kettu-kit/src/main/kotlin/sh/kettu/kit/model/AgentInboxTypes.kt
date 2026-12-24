@@ -258,7 +258,6 @@ data class AgentInboxItem(
 ) {
     val createdAtMs: Long get() = createdAt.toLong()
     val updatedAtMs: Long get() = updatedAt.toLong()
-    val laterAtMs: Long? get() = laterAt?.toLong()
 }
 
 /** Real-time `agentInbox.changed` event payload emitted by the host. */

@@ -1057,38 +1057,52 @@ fun SecondaryRouteHost(
         )
 
         is AppRoute.ProjectsTree -> {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Palette.colors.app),
             ) {
-                SecondaryTopBar(
-                    title = if (KettuStrings.isChinese()) "全部项目与会话" else KettuStrings.t("Projects"),
-                    onBack = onBack,
-                )
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    DeepSpaceAmbientBackdrop()
-                    CompositionLocalProvider(LocalTopBarOverlayPadding provides 0.dp) {
-                        HomeScreen(app = app, onNavigate = onNavigate)
+                DeepSpaceAmbientBackdrop()
+                Column(modifier = Modifier.fillMaxSize()) {
+                    SecondaryTopBar(
+                        title = if (KettuStrings.isChinese()) "全部项目与会话" else KettuStrings.t("Projects"),
+                        onBack = onBack,
+                        transparentBackground = Palette.colors.isDark,
+                    )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        CompositionLocalProvider(LocalTopBarOverlayPadding provides 0.dp) {
+                            HomeScreen(
+                                app = app,
+                                onNavigate = onNavigate,
+                                transparentBackground = true,
+                            )
+                        }
                     }
                 }
             }
         }
 
         is AppRoute.ArtifactsList -> {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Palette.colors.app),
             ) {
-                SecondaryTopBar(
-                    title = KettuStrings.t("Artifacts"),
-                    onBack = onBack,
-                )
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    DeepSpaceAmbientBackdrop()
-                    CompositionLocalProvider(LocalTopBarOverlayPadding provides 0.dp) {
-                        ArtifactsTabScreen(app = app, onNavigate = onNavigate)
+                DeepSpaceAmbientBackdrop()
+                Column(modifier = Modifier.fillMaxSize()) {
+                    SecondaryTopBar(
+                        title = KettuStrings.t("Artifacts"),
+                        onBack = onBack,
+                        transparentBackground = Palette.colors.isDark,
+                    )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        CompositionLocalProvider(LocalTopBarOverlayPadding provides 0.dp) {
+                            ArtifactsTabScreen(
+                                app = app,
+                                onNavigate = onNavigate,
+                                transparentBackground = true,
+                            )
+                        }
                     }
                 }
             }
@@ -1112,6 +1126,7 @@ internal fun SecondaryTopBar(
     subtitle: String? = null,
     onBack: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
+    transparentBackground: Boolean = false,
 ) {
     val colors = Palette.colors
     val tabletSidebarToggle = LocalTabletSidebarToggle.current
@@ -1119,7 +1134,7 @@ internal fun SecondaryTopBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.app)
+            .then(if (transparentBackground) Modifier else Modifier.background(colors.app))
             .topSafeInsetPadding(),
     ) {
         Row(

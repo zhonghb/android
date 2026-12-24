@@ -637,9 +637,6 @@ data class RoundView(
     )
 }
 
-/** `RoundView` 的领域别名。 */
-typealias TaskRound = RoundView
-
 @Serializable(with = BlockedReasonSerializer::class)
 sealed class BlockedReason {
     data class Limit(val agentId: String, val resetsAt: Double? = null) : BlockedReason()
@@ -844,9 +841,6 @@ data class TaskView(
     val title: String get() = summary.title
     val status: TaskStatus get() = summary.status
 }
-
-/** `TaskView` 的领域别名。 */
-typealias WorkflowTask = TaskView
 
 private object TaskViewSerializer : KSerializer<TaskView> {
     override val descriptor = buildClassSerialDescriptor("TaskView")

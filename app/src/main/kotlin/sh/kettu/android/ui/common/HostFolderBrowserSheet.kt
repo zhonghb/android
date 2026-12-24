@@ -1046,24 +1046,6 @@ private fun mergePathCompletions(base: PathCompletion, hidden: PathCompletion?):
 private fun folderSeparatorOf(path: String): Char =
     if (path.contains('\\') && !path.contains('/')) '\\' else '/'
 
-private fun joinFolderPath(folder: String, name: String): String {
-    val sep = folderSeparatorOf(folder)
-    return if (folder.endsWith(sep)) "$folder$name" else "$folder$sep$name"
-}
-
-private fun parentFolderOf(folder: String): String? {
-    val sep = folderSeparatorOf(folder)
-    var trimmed = folder
-    while (trimmed.length > 1 && trimmed.endsWith(sep)) {
-        trimmed = trimmed.dropLast(1)
-    }
-    val cut = trimmed.lastIndexOf(sep)
-    if (cut < 0) return null
-    val parent = trimmed.substring(0, cut + 1)
-    if (parent == trimmed || parent.isEmpty()) return null
-    return if (parent.length > 1 && !parent.endsWith(":\\")) parent.dropLast(1) else parent
-}
-
 private fun shortenWithHome(path: String, home: String?): String {
     if (home.isNullOrBlank()) return path
     val sep = folderSeparatorOf(home)

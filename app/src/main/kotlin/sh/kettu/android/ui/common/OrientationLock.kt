@@ -19,9 +19,6 @@ import java.util.UUID
 internal class OrientationPolicyState {
     private val landscapeTokens = LinkedHashSet<String>()
 
-    val allowsLandscape: Boolean
-        get() = landscapeTokens.isNotEmpty()
-
     /** 注册一个允许横屏的查看器令牌，返回是否从锁定切换为放开。 */
     fun allow(token: String): Boolean {
         val wasEmpty = landscapeTokens.isEmpty()

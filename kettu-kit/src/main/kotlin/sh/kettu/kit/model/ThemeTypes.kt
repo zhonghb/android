@@ -322,15 +322,6 @@ sealed class KettuThemeTokenValue {
             }
         }
 
-    /** Returns numeric value when encoded as a number or numeric string. */
-    val numericValue: Double?
-        get() = when (this) {
-            is Number -> value.takeIf { it.isFinite() }
-            is Text -> value.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
-        }
-
-    val textValue: String?
-        get() = (this as? Text)?.value
 }
 
 private object KettuThemeTokenValueSerializer : KSerializer<KettuThemeTokenValue> {

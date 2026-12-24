@@ -50,7 +50,6 @@ import sh.kettu.android.ui.main.TabletSidebarToggleButton
 import sh.kettu.kit.model.ProjectIcon
 import sh.kettu.kit.model.PullRequest
 import sh.kettu.kit.model.PullRequestRef
-import sh.kettu.kit.model.SessionNavigationHelpers
 
 /**
  * 计算单台主机下（排除当前正在查看会话后）其余活跃未归档会话的待审批计数。
@@ -70,33 +69,6 @@ internal fun computeHostOtherWaitingCount(
         0
     }
     return (total - excluded).coerceAtLeast(0)
-}
-
-/**
- * Pure multi-host waiting permission counter excluding the currently open session
- * (matches iOS `ExternalNavigationPlan.waitingPermissionCountElsewhere` across all paired computers).
- */
-internal fun computeWaitingElsewhereCount(
-    allHostStates: List<HostUiState>,
-    currentHostId: String,
-    currentSessionId: String,
-): Int {
-    var total = 0
-    var excluded = 0
-    for (hostState in allHostStates) {
-        for (session in hostState.sessions) {
-            if (session.prepared != null || hostState.isSessionArchived(session.id)) continue
-            val count = session.permissionCount.coerceAtLeast(0)
-            total += count
-            if (hostState.id == currentHostId && session.id == currentSessionId) {
-                excluded += count
-            }
-        }
-    }
-    return SessionNavigationHelpers.waitingPermissionCountElsewhere(
-        totalCount = total,
-        excludedCount = excluded,
-    )
 }
 
 /**
@@ -305,7 +277,7 @@ private fun SessionTopBarFrame(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.app)
+            .background(if (colors.isDark) Color.Transparent else colors.app)
             .topSafeInsetPadding(),
     ) {
         val inlineSwarmChip = swarmChip != null && maxWidth >= 600.dp

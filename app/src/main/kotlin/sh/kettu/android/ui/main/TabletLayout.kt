@@ -136,9 +136,6 @@ val TABLET_COMPACT_WORKBENCH_WIDTH: Dp = 360.dp
 /** Maximum centered sheet width for New Session presented as a bottom sheet on tablet. */
 val TABLET_NEW_SESSION_SHEET_MAX_WIDTH: Dp = 640.dp
 
-/** Comfortable reading width cap for conversation content on wide tablets (matches desktop). */
-val TABLET_CONVERSATION_MAX_WIDTH: Dp = 720.dp
-
 /** Adaptive shell layout tiers aligned across iOS, HarmonyOS, and Android tablets/foldables. */
 enum class TabletLayoutMode {
     /** Narrower than 600dp: phone layout (bottom dock + New session FAB + sheet Workbench). */
@@ -1341,33 +1338,6 @@ fun TabletWorkbenchToggleButton(
                     .background(colors.attDot),
             )
         }
-    }
-}
-
-/** Compact icon button opening the in-app hardware keyboard shortcuts reference sheet (`Ctrl+/`). */
-@Composable
-fun KeyboardShortcutsButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Palette.colors
-    val label = KettuStrings.t("Keyboard shortcuts")
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-            }
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        KettuIconView(
-            icon = KettuIcon.Keyboard,
-            size = 20.dp,
-            tint = colors.ink3,
-        )
     }
 }
 

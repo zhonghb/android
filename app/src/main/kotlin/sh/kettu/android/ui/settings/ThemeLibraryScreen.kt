@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import sh.kettu.android.app.AppModel
 import sh.kettu.android.app.AppRoute
-import sh.kettu.android.theme.Palette
 import sh.kettu.android.theme.ThemePreviewColors
 import sh.kettu.android.theme.ThemeStore
 import sh.kettu.android.theme.rememberThemeStore
@@ -132,53 +131,6 @@ fun ThemeMiniPhonePreview(
                     .clip(CircleShape)
                     .background(preview.bar)
                     .border(0.5.dp, preview.edge, CircleShape),
-            )
-        }
-    }
-}
-
-/** 40x40 diagonal split light/dark swatch tile. */
-@Composable
-fun ThemeDiagonalSwatch(
-    light: ThemePreviewColors,
-    dark: ThemePreviewColors,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Palette.colors
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .clip(shape)
-            .border(0.5.dp, colors.lineStrong, shape),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(light.bg),
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(light.accent),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(ThemeDiagonalBottomRightShape)
-                .background(dark.bg),
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(dark.accent),
             )
         }
     }

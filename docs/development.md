@@ -19,7 +19,7 @@ With JDK 17 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`):
 Launch with the built-in offline demo host (Debug builds only):
 
 ```sh
-adb shell am start -n sh.kettu.android/.launcher.DefaultIcon --ez kettu_demo true
+adb shell am start -n sh.kettu.android.future/sh.kettu.android.launcher.DefaultIcon --ez kettu_demo true
 ```
 
 ## Regenerating Shared Assets
@@ -32,6 +32,10 @@ node tools/agent-marks/generate.mjs
 node tools/l10n/generate.mjs
 node tools/page-runtime/generate.mjs
 ```
+
+## Future build
+
+`./gradlew :app:assembleFuture` builds the APK to install and share from this branch, at `app/build/outputs/apk/future/app-future.apk`. It is shrunk by R8 like Release, holds only `arm64-v8a`, and is signed with the debug key. Debug and Future both install as `sh.kettu.android.future`, beside the official app, and update each other. Use Debug to debug and for the demo computer: it is not shrunk and holds every ABI, so it is about three times as large.
 
 ## Release & Signing
 

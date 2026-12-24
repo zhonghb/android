@@ -520,9 +520,7 @@ internal class RichRenderCacheStore(
         poolFor(key).put(key, value)
 
     val mathSize: Int get() = mathCache.size
-    val mathBytes: Long get() = mathCache.totalBytes
     val diagramSize: Int get() = diagramCache.size
-    val diagramBytes: Long get() = diagramCache.totalBytes
 }
 
 /** Next unit of work dispatched to the off-screen WebView worker. */

@@ -79,7 +79,6 @@ import sh.kettu.android.ui.common.SiteIconBadge
 import sh.kettu.android.ui.common.kettuPressScale
 import sh.kettu.android.ui.main.ComputerDot
 import sh.kettu.kit.model.InstalledKettuPlugin
-import sh.kettu.kit.model.ListingVisibility
 import sh.kettu.kit.model.McpCheck
 import java.time.Instant
 import java.time.ZoneId
@@ -651,45 +650,6 @@ internal fun MarketStatusDot(tone: String, size: Dp = 7.dp) {
     )
 }
 
-/** Installed 顶部克制的待办摘要条（仅存在待处理事项时展示）。 */
-@Composable
-internal fun MarketAttentionBar(
-    summary: String,
-    actionLabel: String? = null,
-    onClick: () -> Unit,
-) {
-    val colors = Palette.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.warningTint)
-            .border(0.5.dp, colors.warning.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        KettuIconView(icon = KettuIcon.Alert, size = 15.dp, tint = colors.warning)
-        Text(
-            text = summary,
-            style = KettuType.facts.copy(fontWeight = FontWeight.Medium),
-            color = colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (!actionLabel.isNullOrBlank()) {
-            Text(
-                text = actionLabel,
-                style = KettuType.tag.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.warning,
-            )
-        }
-        KettuIconView(icon = KettuIcon.ChevronRight, size = 14.dp, tint = colors.warning)
-    }
-}
-
 /**
  * 全站统一安静单列平铺列表行。
  * 遵循高保真规范：左图标块 + 中标题/元信息行（可选状态点、官方标） + 右固定槽位（操作/标签/开关/箭头）。
@@ -867,12 +827,6 @@ internal fun kindLabel(kind: String): String = when (kind) {
     else -> kind
 }
 
-internal fun visibilityLabel(v: ListingVisibility): String = when (v) {
-    ListingVisibility.EVERYONE -> KettuStrings.t("Public")
-    ListingVisibility.UNLISTED -> KettuStrings.t("Unlisted")
-    ListingVisibility.ONLY_ME -> KettuStrings.t("Only me")
-}
-
 internal fun runtimeTierLabel(tier: String?): String? = when (tier?.lowercase(Locale.ROOT)) {
     "content", "tier1" -> KettuStrings.t("Content pack")
     "sandbox", "tier2" -> KettuStrings.t("Sandboxed script")
@@ -892,16 +846,6 @@ internal fun pluginStateLabel(state: InstalledKettuPlugin.State): String = when 
     InstalledKettuPlugin.State.NEEDS_SETUP -> KettuStrings.t("Needs setup")
     InstalledKettuPlugin.State.ERROR -> KettuStrings.t("Error")
     InstalledKettuPlugin.State.OFF -> KettuStrings.t("Off")
-}
-
-internal fun mcpCheckTone(check: McpCheck?, on: Boolean): String {
-    if (!on) return "idle"
-    return when (check) {
-        is McpCheck.Connected -> "ok"
-        is McpCheck.NeedsSignIn -> "warn"
-        is McpCheck.Error -> "danger"
-        is McpCheck.ProjectOnly, is McpCheck.Checking, null -> "idle"
-    }
 }
 
 internal fun mcpCheckSummary(check: McpCheck?, on: Boolean): String {
@@ -1569,4 +1513,3 @@ internal fun formatIsoShortDate(iso: String?): String? {
         formatter.format(instant)
     }.getOrNull()
 }
-

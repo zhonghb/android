@@ -50,8 +50,6 @@ data class TerminalInfo(
             else -> shell
         }
 
-    /** 是否为用户自行打开的终端（Agent 需经授权方可使用）。 */
-    val openedByUser: Boolean get() = owner == null
 }
 
 /** 新建终端待 Shell 就绪后自动输入的初始命令。 */

@@ -24,8 +24,6 @@ class TerminalSurfaceTracker(
         TerminalStreamCoordinator(initialCols = initialCols, initialRows = initialRows)
     }
 
-    fun coordinatorOrNull(id: String): TerminalStreamCoordinator? = coordinators[id]
-
     /**
      * Handles `ChannelMessage.TerminalsRestarted`: marks every known tab in [ids] as ended
      * (stale), records that the device's terminal port closed, and invalidates all active

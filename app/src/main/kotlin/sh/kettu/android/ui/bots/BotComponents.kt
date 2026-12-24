@@ -1,6 +1,5 @@
 package sh.kettu.android.ui.bots
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -50,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import sh.kettu.android.R
 import sh.kettu.android.app.BotSortMode
 import sh.kettu.android.app.HostModel
 import sh.kettu.android.app.KettuStrings
@@ -68,7 +66,6 @@ import sh.kettu.android.ui.common.ProjectIconMark
 import sh.kettu.android.ui.common.TypingDotsCapsule
 import sh.kettu.kit.model.BotAvatar
 import sh.kettu.kit.model.BotAvatarPalette
-import sh.kettu.kit.model.BotAvatarPreset
 import sh.kettu.kit.model.BotChangeEntry
 import sh.kettu.kit.model.BotChannelConnectionState
 import sh.kettu.kit.model.BotChannelView
@@ -87,19 +84,6 @@ import kotlin.math.abs
 // ============================================================================
 // Reusable Compose components for Kettu Bots (avatars, plugin badges, dispatch cards)
 // ============================================================================
-
-/** Fallback drawable resource mapping retained for widget and legacy compatibility. */
-@DrawableRes
-fun BotAvatarPreset.drawableRes(): Int = when (animalName) {
-    "owl" -> R.drawable.bot_avatar_owl
-    "penguin" -> R.drawable.bot_avatar_penguin
-    "bear" -> R.drawable.bot_avatar_bear
-    "rabbit" -> R.drawable.bot_avatar_rabbit
-    "lion" -> R.drawable.bot_avatar_shiba
-    "elephant" -> R.drawable.bot_avatar_cat
-    "whale" -> R.drawable.bot_avatar_koala
-    else -> R.drawable.bot_avatar_fox
-}
 
 /**
  * Squircle Bot avatar rendering one of the 12 programmatic flat origami animals,

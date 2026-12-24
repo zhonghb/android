@@ -34,7 +34,6 @@ data class CollapsedQueueSummary(
     val paused: Boolean,
     val firstItem: QueuedPromptPreview,
 ) {
-    val hasMoreItems: Boolean get() = count > 1
 }
 
 /**

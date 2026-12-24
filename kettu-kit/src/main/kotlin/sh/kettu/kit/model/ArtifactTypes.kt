@@ -30,7 +30,6 @@ import java.security.SecureRandom
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -138,9 +137,6 @@ data class VersionSummary(
 ) {
     val id: Int get() = version
 }
-
-/** `VersionSummary` 的领域别名。 */
-typealias ArtifactVersion = VersionSummary
 
 /** Artifact 单版本中的文件清单项。 */
 @Serializable
@@ -251,18 +247,6 @@ object Artifacts {
     fun daysLeft(deletedAt: Double, now: Double): Int {
         val since = max(0.0, now - deletedAt)
         return max(1, ceil((KEEP_DELETED_MS - since) / 86_400_000.0).toInt())
-    }
-
-    /** 仅展示旧式多页画布中某一页的隔离 CSS。 */
-    fun pageStyle(group: Int, index: Int): String {
-        val page = ":nth-child($index of [data-page])"
-        val reset = "html,body{margin:0!important;padding:0!important}"
-        if (group == 0) {
-            return "${reset}body>:not($page){display:none!important}body>$page{margin:0!important}"
-        }
-        val row = ":nth-child($group of [data-page-group])"
-        return "${reset}body>:not($row){display:none!important}body>$row{display:contents!important}" +
-            "body>$row>:not($page){display:none!important}body>$row>$page{margin:0!important}"
     }
 
     fun withStyle(html: String, css: String): String = withHeadEnd(html, "<style>$css</style>")
@@ -532,12 +516,6 @@ object ArtifactSource {
         if (from == 0) return html
         sb.append(html, from, html.length)
         return sb.toString()
-    }
-
-    fun startTags(html: String): List<StartTag> {
-        val tags = ArrayList<StartTag>()
-        eachStartTag(html) { tags.add(it) }
-        return tags
     }
 
     private fun eachStartTag(html: String, visit: (StartTag) -> Unit) {
@@ -1161,11 +1139,6 @@ data class CanvasPage(
     val blank: Boolean = false,
 )
 
-data class CanvasRow(
-    val title: String? = null,
-    val pages: List<CanvasPage>,
-)
-
 data class PlacedPage(
     val page: CanvasPage,
     val x: Double,
@@ -1411,18 +1384,6 @@ data class CanvasDocument(
         return CanvasLayout(placed, emptyList(), left, top, right - left, bottom - top, sheetNotes)
     }
 
-    /** 卡片缩略图使用的首画布页帧列表（归一化至原点）。 */
-    fun thumbnailPages(hasFile: (String) -> Boolean): List<PlacedPage>? {
-        val first = canvases.firstOrNull() ?: return null
-        val list = layout(first.id, hasFile).pages
-        if (list.isEmpty()) return null
-        val left = list.minOf { it.x }
-        val top = list.minOf { it.y }
-        return list.take(Artifacts.THUMBNAIL_PAGES).map {
-            PlacedPage(it.page, round(it.x - left), round(it.y - top))
-        }
-    }
-
     fun ends(of: CanvasNote): DoubleArray {
         val boxes = buildMap {
             for (p in pages) putIfAbsent(p.id, CanvasBox(p.x, p.y, p.width, p.height))
@@ -1506,53 +1467,6 @@ data class Camera(
 
     fun visible(width: Double, height: Double): CanvasBox =
         CanvasBox(-x / z, -y / z, width / z, height / z)
-
-    fun revealing(
-        box: CanvasBox,
-        width: Double,
-        height: Double,
-        top: Double = 0.0,
-        bottom: Double = 0.0,
-        margin: Double = 16.0,
-    ): Camera {
-        fun shift(start: Double, end: Double, low: Double, high: Double): Double = when {
-            end - start > high - low - 2 * margin || start < low + margin -> low + margin - start
-            end > high - margin -> high - margin - end
-            else -> 0.0
-        }
-        val left = box.x * z + x
-        val upper = box.y * z + y
-        return Camera(
-            x = x + shift(left, left + box.width * z, 0.0, width),
-            y = y + shift(upper, upper + box.height * z, top, height - bottom),
-            z = z,
-        )
-    }
-
-    fun pageAt(sx: Double, sy: Double, pages: List<PlacedPage>): Int? {
-        val wx = (sx - x) / z
-        val wy = (sy - y) / z
-        return pages.indexOfFirst {
-            wx >= it.x && wx <= it.x + it.page.width && wy >= it.y && wy <= it.y + it.page.height
-        }.takeIf { it >= 0 }
-    }
-
-    fun livePages(pages: List<PlacedPage>, width: Double, height: Double, maxLimit: Int): List<Int> {
-        val area = visible(width, height)
-        val reachX = area.width * 1.5
-        val reachY = area.height * 1.5
-        val cx = area.x + area.width / 2.0
-        val cy = area.y + area.height / 2.0
-        val near = ArrayList<Pair<Int, Double>>()
-        pages.forEachIndexed { idx, p ->
-            val dx = maxOf(area.x - (p.x + p.page.width), p.x - (area.x + area.width), 0.0)
-            val dy = maxOf(area.y - (p.y + p.page.height), p.y - (area.y + area.height), 0.0)
-            if (dx <= reachX && dy <= reachY) {
-                near.add(idx to hypot(p.x + p.page.width / 2.0 - cx, p.y + p.page.height / 2.0 - cy))
-            }
-        }
-        return near.sortedBy { it.second }.take(maxLimit).map { it.first }
-    }
 
     companion object {
         const val MIN_ZOOM: Double = 0.05
@@ -1672,9 +1586,6 @@ data class PublishedArtifact(
     val shortUrl: String
         get() = url.removePrefix("https://").removePrefix("http://").removeSuffix("/")
 }
-
-/** `PublishedArtifact` 的领域别名。 */
-typealias ArtifactShare = PublishedArtifact
 
 /** 主机 Artifact 分享发布状态总览。 */
 @Serializable

@@ -116,17 +116,11 @@ class MuxStream internal constructor(
     val events: ReceiveChannel<MuxStreamEvent>
         get() = eventChannel
 
-    val sendCredit: Int
-        get() = synchronized(lock) { _sendCredit }
-
     val receiveWindow: Int
         get() = synchronized(lock) { _receiveWindow }
 
     val isLocalEnded: Boolean
         get() = synchronized(lock) { _localEnded }
-
-    val isRemoteEnded: Boolean
-        get() = synchronized(lock) { _remoteEnded }
 
     val isClosed: Boolean
         get() = synchronized(lock) { _closed }
@@ -221,27 +215,6 @@ class MuxStream internal constructor(
             unackedConsumed = 0
             recvInFlight = maxOf(0, recvInFlight - addBytes)
             addBytes
-        }
-        if (grant > 0) sendCreditUpdate(grant)
-    }
-
-    /**
-     * Explicitly grants [bytes] of receive credit immediately (reclaiming in-flight bytes and
-     * expanding [receiveWindow] up to [DataLaneConstants.MAX_STREAM_WINDOW_BYTES] if needed).
-     */
-    fun grantCredit(bytes: Int) {
-        if (bytes <= 0) return
-        val grant = synchronized(lock) {
-            if (_closed || _remoteEnded) return@synchronized 0
-            val reclaimed = minOf(bytes, recvInFlight)
-            val extra = bytes - reclaimed
-            val allowedExtra = minOf(extra, maxOf(0, DataLaneConstants.MAX_STREAM_WINDOW_BYTES - _receiveWindow))
-            val total = reclaimed + allowedExtra
-            if (total <= 0) return@synchronized 0
-            recvInFlight -= reclaimed
-            unackedConsumed = maxOf(0, unackedConsumed - reclaimed)
-            _receiveWindow += allowedExtra
-            total
         }
         if (grant > 0) sendCreditUpdate(grant)
     }

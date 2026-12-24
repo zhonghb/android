@@ -5,9 +5,6 @@ import sh.kettu.kit.model.BotView
 import sh.kettu.kit.model.SessionSummary
 import java.util.Locale
 
-/** Default number of Bot rows shown in the Home screen Bots section when fewer are pinned. */
-internal const val HOME_DEFAULT_VISIBLE_BOTS = 3
-
 /** Sorting mode for Bot lists on the Home (Sessions) and Bots screens. */
 enum class BotSortMode(val rawValue: String) {
     /** Most recently active conversation or dispatch first (default). */
@@ -202,17 +199,3 @@ fun <T> orderBots(
     pinnedBotKeys: Set<String>,
     sortMode: BotSortMode = BotSortMode.LastConversation,
 ): List<BotSortEntry<T>> = entries.sortedWith(botComparator(pinnedBotKeys, sortMode))
-
-/**
- * Selects the Bots visible in the Home screen Bots card: at least [defaultLimit] items,
- * expanding when more than [defaultLimit] Bots are pinned so pinned Bots are never hidden.
- */
-fun <T> selectHomeVisibleBots(
-    orderedEntries: List<T>,
-    isPinned: (T) -> Boolean,
-    defaultLimit: Int = HOME_DEFAULT_VISIBLE_BOTS,
-): List<T> {
-    val safeLimit = defaultLimit.coerceAtLeast(0)
-    val pinnedCount = orderedEntries.count(isPinned)
-    return orderedEntries.take(maxOf(safeLimit, pinnedCount))
-}

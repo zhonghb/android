@@ -248,13 +248,6 @@ internal fun routineChangeActionTitle(action: RoutineChangeEntry.Action): String
     RoutineChangeEntry.Action.RUN -> KettuStrings.t("Run routine now")
 }
 
-internal fun routineChangeTargetSummary(action: RoutineChangeEntry.Action, name: String): String = when (action) {
-    RoutineChangeEntry.Action.CREATE -> KettuStrings.tf("Create routine %@", name)
-    RoutineChangeEntry.Action.UPDATE -> KettuStrings.tf("Change routine %@", name)
-    RoutineChangeEntry.Action.DELETE -> KettuStrings.tf("Delete routine %@", name)
-    RoutineChangeEntry.Action.RUN -> KettuStrings.tf("Run routine %@", name)
-}
-
 internal fun routineChangeWhoLine(
     action: RoutineChangeEntry.Action,
     agentName: String,

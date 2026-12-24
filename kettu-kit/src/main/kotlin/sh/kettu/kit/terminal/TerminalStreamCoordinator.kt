@@ -282,15 +282,6 @@ class TerminalStreamCoordinator(
         return TerminalFlushResult(ackChars = ackToSend, publishFrame = true, syncFallbackDelayMs = 0L)
     }
 
-    /** 清空终端显示与回滚（工具栏清屏按钮）。 */
-    @Synchronized
-    fun clearDisplay() {
-        emulator.clearDisplay()
-        dirtyUnpublished = false
-        syncHoldStartedAtMs = null
-        syncHoldBlockGen = -1L
-    }
-
     /** 仅调整本地仿真器尺寸；若行列发生变化返回 `true`。 */
     @Synchronized
     fun resizeLocal(cols: Int, rows: Int): Boolean {

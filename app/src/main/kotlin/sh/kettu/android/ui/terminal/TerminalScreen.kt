@@ -1,33 +1,5 @@
 package sh.kettu.android.ui.terminal
 
-import androidx.compose.runtime.Composable
-import sh.kettu.android.app.AppModel
-import sh.kettu.android.app.HostModel
-import sh.kettu.android.app.SessionRef
-import sh.kettu.android.ui.live.SurfaceInitialFocus
-import sh.kettu.android.ui.live.SurfacesPanelScreen
-
-/**
- * Backward-compatible entry point for `SessionPanelKind.Terminal` in `SecondaryRouteHost`.
- *
- * Delegates to the unified hi-fi `Terminals and devices` surface screen ([SurfacesPanelScreen])
- * focused on terminals, dropping legacy bottom command-bar and `A-/A+/clear` chrome.
- */
-@Composable
-fun TerminalPanelScreen(
-    app: AppModel,
-    host: HostModel,
-    sessionRef: SessionRef,
-    onBack: () -> Unit,
-) {
-    SurfacesPanelScreen(
-        app = app,
-        host = host,
-        sessionRef = sessionRef,
-        onBack = onBack,
-        initialFocus = SurfaceInitialFocus.Terminal,
-    )
-}
 
 /** Control-C interrupt byte (`ETX`) sent immediately by the terminal `^C` key. */
 internal const val TERMINAL_CTRL_C: String = "\u0003"

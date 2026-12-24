@@ -102,7 +102,12 @@ import sh.kettu.kit.core.KettuJson
 import sh.kettu.kit.model.ComposerPreferences
 import sh.kettu.kit.model.DeviceCache
 import sh.kettu.kit.model.DraftStore
+import kotlinx.serialization.Serializable
+import sh.kettu.kit.model.ConfigOption
+import sh.kettu.kit.model.ConfigValue
+import sh.kettu.android.ui.newsession.reusableOptions
 import sh.kettu.kit.model.NewSessionDraftStore
+import sh.kettu.kit.model.NewSessionPlace
 import sh.kettu.kit.model.ExternalNavRoute
 import sh.kettu.kit.model.ExternalNavTab
 import sh.kettu.kit.model.ExternalNavigationAction
@@ -210,7 +215,7 @@ data class AppUiState(
     val ownRelayDiscovery: OwnRelayDiscoverySummary? = null,
     /** All saved independent self-hosted relay discovery summaries (0..8). */
     val ownRelayDiscoveries: List<OwnRelayDiscoverySummary> = listOfNotNull(ownRelayDiscovery),
-    val appearance: AppearanceMode = AppearanceMode.System,
+    val appearance: AppearanceMode = AppearanceMode.Dark,
     val textSizeStep: TextSizeStep? = null,
     val showTabBarLabels: Boolean = false,
     val useStarryLauncher: Boolean = true,
@@ -555,7 +560,7 @@ class AppModel(val context: Context) {
             preferredRelay = loadNormalizedOfficialPreference(),
             ownRelayDiscovery = savedOwnRelays.firstOrNull(),
             ownRelayDiscoveries = savedOwnRelays,
-            appearance = AppearanceMode.fromKey(prefs.getString("appearance", "system")),
+            appearance = AppearanceMode.fromKey(prefs.getString("appearance", AppearanceMode.Dark.key)),
             textSizeStep = if (prefs.contains("textSizeStep")) TextSizeStep.fromIndex(prefs.getInt("textSizeStep", 3)) else null,
             showTabBarLabels = prefs.getBoolean(KEY_SHOW_TAB_BAR_LABELS, false),
             useStarryLauncher = prefs.getBoolean(KEY_USE_STARRY_LAUNCHER, true),
@@ -1102,27 +1107,8 @@ class AppModel(val context: Context) {
         _state.update { it.copy(homeBotOrder = cleaned) }
     }
 
-    /** Moves [key] immediately before [beforeKey] (or to end when null) in Home's Bots strip. */
-    fun moveHomeBot(key: String, beforeKey: String?, currentVisibleKeys: List<String>) {
-        if (key == beforeKey) return
-        val base = currentVisibleKeys.toMutableList()
-        val from = base.indexOf(key)
-        if (from < 0) return
-        val moved = base.removeAt(from)
-        val insertAt = if (beforeKey != null) base.indexOf(beforeKey).takeIf { it >= 0 } ?: base.size else base.size
-        base.add(insertAt, moved)
-        // Preserve any keys from temporarily hidden/offline hosts at the tail.
-        val tail = _state.value.homeBotOrder.filterNot { it in base }
-        setHomeBotOrder(base + tail)
-    }
-
     fun setComputerMenuOpen(open: Boolean) {
         _state.update { it.copy(computerMenuOpen = open) }
-    }
-
-    fun setHomeGroupMode(mode: HomeGroupMode) {
-        prefs.edit().putString("homeGroupMode", if (mode == HomeGroupMode.Project) "project" else "status").apply()
-        _state.update { it.copy(homeGroupMode = mode) }
     }
 
     fun toggleFoldParent(parentKey: String) {
@@ -1209,15 +1195,6 @@ class AppModel(val context: Context) {
         _state.update { it.copy(homeFlatProjectOrder = nextOrder) }
     }
 
-    /** 将当前可见的平铺顺序写入本机自定义序列，避免从最近活跃或名称排序切入拖拽时列表跳变。 */
-    fun seedFlatProjectOrder(shownIds: List<String>) {
-        val current = _state.value
-        val nextOrder = HomeSequenceOrder.seed(shownIds = shownIds, savedOrder = current.homeFlatProjectOrder)
-        if (nextOrder == current.homeFlatProjectOrder) return
-        writeStringListPref(HomeDisplayStorageKeys.FLAT_PROJECT_ORDER, nextOrder)
-        _state.update { it.copy(homeFlatProjectOrder = nextOrder) }
-    }
-
     /** 设置单个首页分组折叠状态并持久化（如主机分组键 `host:$hostId`）。 */
     fun setHomeFold(key: String, open: Boolean) {
         val current = _state.value.homeFolds
@@ -1276,11 +1253,6 @@ class AppModel(val context: Context) {
         if (_state.value.botSortMode == mode) return
         val saved = botPrefsStore.setSortMode(mode)
         _state.update { it.copy(botSortMode = saved) }
-    }
-
-    fun setShowFinishedSubAgents(on: Boolean) {
-        prefs.edit().putBoolean("showFinishedSubAgents", on).apply()
-        _state.update { it.copy(showFinishedSubAgents = on) }
     }
 
     fun setLocalMode(on: Boolean) {
@@ -1356,6 +1328,57 @@ class AppModel(val context: Context) {
     fun setShowTabBarLabels(show: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_TAB_BAR_LABELS, show).apply()
         _state.update { it.copy(showTabBarLabels = show) }
+    }
+
+    /** The computer and project last picked on the launcher, which it opens with again. */
+    var launcherPlace: NewSessionPlace? = prefs.getString(KEY_LAUNCHER_PLACE, null)
+        ?.let { raw -> runCatching { KettuJson.decodeFromString<NewSessionPlace>(raw) }.getOrNull() }
+        private set
+
+    fun rememberLauncherPlace(place: NewSessionPlace?) {
+        if (place == launcherPlace) return
+        launcherPlace = place
+        val editor = prefs.edit()
+        if (place == null) {
+            editor.remove(KEY_LAUNCHER_PLACE)
+        } else {
+            editor.putString(KEY_LAUNCHER_PLACE, KettuJson.encodeToString(place))
+        }
+        editor.apply()
+    }
+
+    /** The agent last picked on the launcher for each computer, and the options picked for each agent there. */
+    @Serializable
+    private data class LauncherAgents(
+        val agents: Map<String, String> = emptyMap(),
+        val options: Map<String, Map<String, Map<String, ConfigValue>>> = emptyMap(),
+    )
+
+    private var launcherAgents: LauncherAgents = prefs.getString(KEY_LAUNCHER_AGENTS, null)
+        ?.let { raw -> runCatching { KettuJson.decodeFromString<LauncherAgents>(raw) }.getOrNull() }
+        ?: LauncherAgents()
+
+    private fun saveLauncherAgents(next: LauncherAgents) {
+        if (next == launcherAgents) return
+        launcherAgents = next
+        prefs.edit().putString(KEY_LAUNCHER_AGENTS, KettuJson.encodeToString(next)).apply()
+    }
+
+    fun launcherAgent(hostId: String): String? = launcherAgents.agents[hostId]
+
+    fun rememberLauncherAgent(hostId: String, agentId: String) =
+        saveLauncherAgents(launcherAgents.copy(agents = launcherAgents.agents + (hostId to agentId)))
+
+    /** The model, effort, speed and permission mode last picked for [agentId] that may be used again. */
+    fun launcherOptions(host: HostModel, agentId: String): Map<String, ConfigValue> = reusableOptions(
+        picks = launcherAgents.options[host.id]?.get(agentId).orEmpty(),
+        offered = host.state.value.agentOptions.firstOrNull { it.agentId == agentId }?.config.orEmpty(),
+        verifiesFullAccess = lock.confirmFullAccess.value,
+    )
+
+    fun rememberLauncherOptions(hostId: String, agentId: String, picks: Map<String, ConfigValue>) {
+        val ofHost = launcherAgents.options[hostId].orEmpty() + (agentId to picks)
+        saveLauncherAgents(launcherAgents.copy(options = launcherAgents.options + (hostId to ofHost)))
     }
 
     /** Controls whether phone home uses the centered starry launcher (`true`) or classic 4-tab project tree (`false`). */
@@ -1732,12 +1755,6 @@ class AppModel(val context: Context) {
         view = view,
         routineIdHint = routineIdHint,
     )
-
-    /** Total waiting permissions across all paired hosts, minus any [excludedCount] for the current scope. */
-    fun waitingPermissionCountElsewhere(excludedCount: Int): Int {
-        val total = hostModels.values.sumOf { it.state.value.cachedPermissionCount() }
-        return ExternalNavigationPlanner.waitingPermissionCountElsewhere(total, excludedCount)
-    }
 
     /** Notifies the pairing controller when a host comes online so it can fetch pending discovery requests. */
     fun onHostConnectedForPairing(host: HostModel) {
@@ -2225,6 +2242,9 @@ class AppModel(val context: Context) {
             }
             knownHostStore.save(finalPaired)
             rebuildVisibleHosts()
+            // One of another account stays hidden. Say so and hang up, rather than open a page that
+            // calls it no longer paired while the computer shows this device as connected.
+            if (finalPaired.id !in hostModels) throw PairingException.WrongAccount()
             Result.success(finalPaired)
         } catch (e: Throwable) {
             // Closing the channel frees the code on the computer for another try, cancelled or not.
@@ -2406,6 +2426,8 @@ class AppModel(val context: Context) {
         deviceCache.remove(hostId)
         drafts.remove(hostId)
         newSessionDrafts.store.removeHost(hostId)
+        if (launcherPlace?.hostId == hostId) rememberLauncherPlace(null)
+        saveLauncherAgents(LauncherAgents(launcherAgents.agents - hostId, launcherAgents.options - hostId))
         val remainingPinnedBots = botPrefsStore.removeHost(hostId)
         taskScreenState.removeHost(hostId)
         val curState = _state.value
@@ -3179,6 +3201,8 @@ class AppModel(val context: Context) {
         private const val KEY_BOT_SORT_MODE = "botSortMode"
         private const val KEY_SHOW_TAB_BAR_LABELS = "showTabBarLabelsV2"
         private const val KEY_USE_STARRY_LAUNCHER = "useStarryLauncherV1"
+        private const val KEY_LAUNCHER_PLACE = "launcherPlaceV1"
+        private const val KEY_LAUNCHER_AGENTS = "launcherAgentsV1"
         private const val KEY_TASK_DEFAULT_VIEW_MODE = "taskDefaultViewMode"
         private const val KEY_TASK_VIEW_MODES = "taskViewModes"
         private const val OFFLINE_AUTO_HEAL_COOLDOWN_MS = 60_000L

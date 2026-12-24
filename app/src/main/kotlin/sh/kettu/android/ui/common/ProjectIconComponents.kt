@@ -373,9 +373,6 @@ object ProjectIconCatalog {
     /** Resolves the Hugeicons glyph for a built-in project icon name. */
     fun glyphFor(name: ProjectIconName): KettuIcon = optionByName[name]?.glyph ?: KettuIcon.Folder
 
-    /** Returns the English localization key for a built-in icon's accessible label. */
-    fun labelKeyFor(name: ProjectIconName): String = optionByName[name]?.labelKey ?: "Folder"
-
     /** Returns the English localization key for a preset color swatch label. */
     fun colorLabelKeyFor(color: ProjectIconColor?): String = when (color) {
         null -> "Default"

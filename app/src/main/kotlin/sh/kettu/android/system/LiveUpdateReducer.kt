@@ -211,9 +211,6 @@ data class LiveUpdateState(
         get() = phase == LiveUpdatePhase.WAITING || phase == LiveUpdatePhase.RUNNING ||
             (phase == LiveUpdatePhase.BACKGROUND && !lastKnown)
 
-    val isTransient: Boolean
-        get() = phase == LiveUpdatePhase.DONE || phase == LiveUpdatePhase.ERROR
-
     val isMultiAgent: Boolean
         get() = isActive && totalActiveCount >= 2
 
@@ -1000,12 +997,6 @@ class LiveUpdateReducer {
         if (transient?.hostId == hostId) {
             transient = null
         }
-    }
-
-    /** Prunes per-session maps for sessions that are no longer present in any visible host. */
-    fun pruneRemovedSessions(presentKeys: Set<String>) {
-        trackedActive.keys.retainAll(presentKeys)
-        pruneRemovedAuxState(presentKeys)
     }
 
     private fun pruneRemovedAuxState(presentKeys: Set<String>) {

@@ -3,7 +3,6 @@ package sh.kettu.kit.model
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
-import kotlin.math.max
 
 /** Top-level tabs reachable from external entry points (notifications, live updates, widgets, deep links). */
 enum class ExternalNavTab {
@@ -244,10 +243,6 @@ object ExternalNavigationPlanner {
         if (targetHostId.isNullOrEmpty() || currentHostFilter.isNullOrEmpty()) return false
         return currentHostFilter != targetHostId
     }
-
-    /** Non-negative count of waiting permissions outside the currently focused session or project. */
-    fun waitingPermissionCountElsewhere(totalCount: Int, excludedCount: Int): Int =
-        max(0, totalCount - max(0, excludedCount))
 
     /** Canonical App Shortcut identifiers shared between `shortcuts.xml`, `ShortcutManagerCompat`, and intent routing. */
     const val SHORTCUT_NEW_SESSION: String = "kettu_new_session"

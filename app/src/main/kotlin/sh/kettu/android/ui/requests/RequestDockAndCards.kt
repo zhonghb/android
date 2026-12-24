@@ -21,12 +21,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
@@ -88,10 +86,8 @@ import sh.kettu.android.ui.common.AnnounceItemByItself
 import sh.kettu.android.ui.common.AnswerPause
 import sh.kettu.android.ui.common.AnswerPauseScope
 import sh.kettu.android.ui.common.AnswerableItem
-import sh.kettu.android.ui.common.AttentionDot
 import sh.kettu.android.ui.common.KettuButton
 import sh.kettu.android.ui.common.KettuButtonStyle
-import sh.kettu.android.ui.common.KettuCard
 import sh.kettu.android.ui.common.KettuGlassStyle
 import sh.kettu.android.ui.common.KettuMarkdown
 import sh.kettu.android.ui.common.KettuSegmentedControl
@@ -160,7 +156,7 @@ import kotlin.math.ceil
 import sh.kettu.android.ui.common.AlertDialog
 
 // ============================================================================
-// 全部 15 种 ThreadRequest 底部回答停靠区（RequestDock）与 Home 卡片（InlinePendingRequestCard）
+// 全部 15 种 ThreadRequest 底部回答停靠区（RequestDock）
 // 1:1 复刻 iOS RequestDock.swift / RequestCard.swift / WaitingCards.swift
 // ============================================================================
 
@@ -424,87 +420,6 @@ fun RequestDock(
             }
         }
     }
-}
-
-/**
- * A waiting request on Home's Needs you card, answered with the session dock's own bodies and the
- * request's real options. What needs the whole session to read or answer opens it instead.
- */
-@Composable
-fun InlinePendingRequestCard(
-    request: ThreadRequest,
-    failure: String?,
-    onAnswer: (decision: String, payload: Map<String, Any?>) -> Unit,
-    onOpenSession: () -> Unit,
-    modifier: Modifier = Modifier,
-    hostState: HostUiState? = null,
-    onOpenRoutine: ((String) -> Unit)? = null,
-    onEditBotChange: ((sh.kettu.android.ui.bots.NewBotPrefill) -> Unit)? = null,
-    sessionId: String? = null,
-    host: HostModel? = null,
-    selectedDecisionOptionId: ((String) -> String?)? = null,
-    onSelectDecisionOption: ((entryId: String, optionId: String) -> Unit)? = null,
-    onOpenDecisionCompare: ((DecisionEntry) -> Unit)? = null,
-) {
-    val colors = Palette.colors
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            KettuIconView(
-                icon = requestIcon(request),
-                size = 15.dp,
-                tint = colors.attDot,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            Text(
-                text = formatRequestHeaderHeadline(requestHeadline(request, hostState?.name)),
-                style = KettuType.buttonSmall,
-                color = colors.ink,
-                maxLines = REQUEST_HEADER_MAX_LINES,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (answersOnCard(request)) {
-            RequestInteractiveContent(
-                request = request,
-                compact = true,
-                onAnswer = onAnswer,
-                onOpenSession = onOpenSession,
-                hostState = hostState,
-                onOpenRoutine = onOpenRoutine,
-            )
-        } else {
-            KettuButton(
-                text = KettuStrings.t("Open session"),
-                icon = KettuIcon.External,
-                style = KettuButtonStyle.Primary,
-                compact = true,
-                onClick = onOpenSession,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (failure != null) HostBanner(text = failure)
-    }
-}
-
-/** An MCP server's form or page, a publish, a problem report and a workflow suggestion are answered in their session. */
-private fun answersOnCard(request: ThreadRequest): Boolean = when (request) {
-    is ThreadRequest.Elicitation,
-    is ThreadRequest.MarketPublish,
-    is ThreadRequest.ProblemReport,
-    is ThreadRequest.WorkflowProposal,
-    is ThreadRequest.GenUi,
-    is ThreadRequest.Decision,
-    -> false
-    is ThreadRequest.BotWorkRequest -> request.entry.permission?.elicitation == null
-    else -> true
 }
 
 // ============================================================================
@@ -2479,91 +2394,6 @@ private fun WorkflowProposalRequestBody(
         }
     }
 }
-
-// ============================================================================
-// 对话流历史/活跃请求状态卡片（供 SessionTimelineItems 复用）
-// ============================================================================
-
-/**
- * 渲染任意一种请求在对话流中的只读历史卡片或待办高亮提示卡。
- */
-@Composable
-fun ThreadRequestHistoryCard(
-    icon: KettuIcon,
-    title: String,
-    detail: String?,
-    statusLabel: String,
-    statusTone: RequestStatusTone,
-    deviceName: String? = null,
-    waiting: Boolean = false,
-    onFocusDock: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Palette.colors
-    val statusColor = when (statusTone) {
-        RequestStatusTone.Waiting -> colors.att
-        RequestStatusTone.Allowed -> colors.success
-        RequestStatusTone.Declined -> colors.ink3
-        RequestStatusTone.Failed -> colors.dangerStrong
-    }
-    val statusBg = when (statusTone) {
-        RequestStatusTone.Waiting -> colors.attTint
-        RequestStatusTone.Allowed -> colors.successTint
-        RequestStatusTone.Declined -> colors.subtle
-        RequestStatusTone.Failed -> colors.dangerTint
-    }
-
-    KettuCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (waiting && onFocusDock != null) Modifier.clickable(onClick = onFocusDock) else Modifier),
-        backgroundColor = if (waiting) colors.attTint.copy(alpha = 0.45f) else colors.card,
-        borderColor = if (waiting) colors.attDot.copy(alpha = 0.4f) else colors.line,
-        cornerRadius = 13.dp,
-        padding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (waiting) {
-                AttentionDot(size = 7.dp)
-            } else {
-                KettuIconView(icon = icon, size = 16.dp, tint = colors.ink2)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = KettuType.facts.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                    color = colors.ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!detail.isNullOrBlank()) {
-                    Text(
-                        text = detail,
-                        style = KettuType.facts,
-                        color = colors.ink2,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            KettuTag(text = statusLabel, color = statusColor, background = statusBg)
-        }
-        if (!deviceName.isNullOrBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = KettuStrings.tf("Answered on %@", deviceName),
-                style = KettuType.tag,
-                color = colors.faint,
-            )
-        }
-    }
-}
-
-enum class RequestStatusTone { Waiting, Allowed, Declined, Failed }
 
 // ============================================================================
 // 共用微件与工具函数

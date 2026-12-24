@@ -16,12 +16,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import sh.kettu.kit.core.bool
 import sh.kettu.kit.core.str
@@ -404,12 +402,6 @@ class ThreadState private constructor(
         it._cachedPlanEntry = _cachedPlanEntry
     }
 
-    /** 用全新快照整体替换当前状态（例如重连或 seq 断层恢复）。 */
-    fun applySnapshot(snapshot: SessionSnapshot) {
-        val next = fromSnapshot(snapshot)
-        adopt(next)
-    }
-
     /** 向前拼接更早一页的历史条目并更新 `older` 游标，自动跳过已存在的 ID。 */
     fun applyPage(page: OlderPage) {
         val beforeRev = _revision
@@ -780,42 +772,6 @@ class ThreadState private constructor(
                 older = snapshot.older,
                 planJson = snapshot.plan,
             )
-        }
-
-        /** 为刚刚本地新建并发送首条消息的会话构造乐观初始状态，直到主机快照抵达。 */
-        fun fromStarted(
-            summary: SessionSummary,
-            config: List<ConfigOption>,
-            prompt: List<UserContent>,
-            atMillis: Double = System.currentTimeMillis().toDouble(),
-        ): ThreadState {
-            val sessionObj = buildJsonObject {
-                put("id", summary.id)
-                put("agentId", summary.agentId)
-                put("projectPath", summary.projectPath)
-                put("status", summary.status.rawValue)
-                if (summary.title != null) put("title", summary.title) else put("title", JsonNull)
-                put("config", ModelJson.encodeToJsonElement(config))
-                put("commands", JsonArray(emptyList()))
-                put("usage", JsonNull)
-                put("error", JsonNull)
-                if (summary.status.isRunning) put("turnStartedAt", atMillis) else put("turnStartedAt", JsonNull)
-                put("turnStartUsed", JsonNull)
-                put("createdAt", summary.createdAt)
-                put("updatedAt", summary.updatedAt)
-                if (summary.parentId != null) put("parentId", summary.parentId) else put("parentId", JsonNull)
-                put("origin", summary.origin.rawValue)
-                put("subagent", JsonNull)
-                put("queue", JsonArray(emptyList()))
-                put("queuePaused", false)
-            }
-            val firstEntry = buildJsonObject {
-                put("kind", "user")
-                put("id", "started:prompt")
-                put("content", ModelJson.encodeToJsonElement(prompt))
-                put("at", atMillis)
-            }
-            return fromSnapshot(SessionSnapshot(session = sessionObj, entries = listOf(firstEntry), seq = 0))
         }
 
         /** 从离线本地缓存 [CachedThread] 恢复线程状态。 */

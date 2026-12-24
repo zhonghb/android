@@ -129,9 +129,6 @@ suspend fun HostClient.setAgentColor(agentId: String, color: String) {
 suspend fun HostClient.remoteStatus(): RemoteAccessStatus = call("remote.status")
 
 /** Host-only (or desktop/web-admin daemon) RPC: Android paired devices receive `forbidden`. */
-suspend fun HostClient.openPairing(): Int? = callNullable("remote.pair")
-
-/** Host-only (or desktop/web-admin daemon) RPC: Android paired devices receive `forbidden`. */
 suspend fun HostClient.closePairing(codeId: Int) {
     send("remote.closePairing", buildJsonObject { put("codeId", codeId) })
 }
@@ -232,11 +229,6 @@ suspend fun HostClient.removeDevice(id: String) {
 
 suspend fun HostClient.deviceActivity(id: String): List<DeviceActivity> =
     call("remote.activity", buildJsonObject { put("id", id) })
-
-/** Host-only RPC: paired devices receive `forbidden` on current hosts. */
-suspend fun HostClient.resetRemoteAccess() {
-    send("remote.reset")
-}
 
 suspend fun HostClient.retryDirect() {
     send("remote.retryDirect")

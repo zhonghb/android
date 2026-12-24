@@ -458,7 +458,6 @@ data class SwarmBadgeSummary(
 ) {
     val activeCount: Int get() = active
     val totalCount: Int get() = total
-    val hasActive: Boolean get() = active > 0
 }
 
 private object SwarmBadgeSummarySerializer : KSerializer<SwarmBadgeSummary> {
@@ -524,8 +523,6 @@ data class SwarmSnapshot(
             posts.forEach { out.add(it.effectiveChannel) }
             return out.toList()
         }
-
-    val latestPost: SwarmPost? get() = posts.maxByOrNull { it.seq }
 
     val badgeSummary: SwarmBadgeSummary
         get() = SwarmBadgeSummary(
@@ -768,8 +765,5 @@ sealed class SwarmPostToken {
             return tokens
         }
 
-        /** Extracts unique `@mention` names outside backtick code spans, ignoring email addresses. */
-        fun extractMentions(text: String): List<String> =
-            tokenize(text).filterIsInstance<Mention>().map { it.name }.distinct()
     }
 }

@@ -1,5 +1,4 @@
 package sh.kettu.android.ui.artifacts
-import sh.kettu.android.ui.common.topSafeInsetPadding
 
 import android.content.Intent
 import android.net.Uri
@@ -82,7 +81,6 @@ import sh.kettu.android.app.HostModel
 import sh.kettu.android.app.KettuStrings
 import sh.kettu.android.app.NewSessionTarget
 import sh.kettu.android.app.SessionRef
-import sh.kettu.android.app.runCatchingActive
 import sh.kettu.android.theme.AgentMark
 import sh.kettu.android.theme.HostSystemIcon
 import sh.kettu.android.theme.KettuIcon
@@ -92,6 +90,7 @@ import sh.kettu.android.theme.LocalLanguageVersion
 import sh.kettu.android.theme.Palette
 import sh.kettu.android.ui.common.AlertDialog
 import sh.kettu.android.ui.common.DotMatrix
+import sh.kettu.android.ui.common.DeepSpaceAmbientBackdrop
 import sh.kettu.android.ui.common.KettuButton
 import sh.kettu.android.ui.common.KettuButtonStyle
 import sh.kettu.android.ui.common.KettuCard
@@ -128,7 +127,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 // ============================================================================
@@ -205,14 +203,6 @@ internal fun artifactKindShortName(kind: ArtifactKind): String = when (kind) {
     ArtifactKind.SHEET -> KettuStrings.t("Sheet")
 }
 
-internal fun artifactKindPluralName(kind: ArtifactKind): String = when (kind) {
-    ArtifactKind.WEB -> KettuStrings.t("Pages")
-    ArtifactKind.CANVAS -> KettuStrings.t("Canvases")
-    ArtifactKind.DOCUMENT -> KettuStrings.t("Documents")
-    ArtifactKind.SLIDES -> KettuStrings.t("Slides")
-    ArtifactKind.SHEET -> KettuStrings.t("Sheets")
-}
-
 internal fun artifactHostProjectName(host: HostModel, projectPath: String, scratch: Boolean): String {
     if (scratch || projectPath.isBlank()) return KettuStrings.t("No project")
     val matched = host.state.value.projects.firstOrNull { it.path == projectPath }
@@ -236,14 +226,6 @@ private val ARTIFACT_OTHER_YEAR_ZH_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy/M/d", Locale.SIMPLIFIED_CHINESE)
 private val ARTIFACT_OTHER_YEAR_EN_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
-private val ARTIFACT_MONTH_ZH_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("M月", Locale.SIMPLIFIED_CHINESE)
-private val ARTIFACT_MONTH_EN_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMMM", Locale.US)
-private val ARTIFACT_YEAR_MONTH_ZH_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy年M月", Locale.SIMPLIFIED_CHINESE)
-private val ARTIFACT_YEAR_MONTH_EN_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)
 
 /** 紧凑格式化 Artifact 更新时间（当天显示 HH:mm，昨天显示 Yesterday，今年显示月日，跨年含年份）。 */
 internal fun formatArtifactShortTime(epochMs: Double): String {
@@ -265,32 +247,6 @@ internal fun formatArtifactShortTime(epochMs: Double): String {
         if (isZh) ARTIFACT_OTHER_YEAR_ZH_FORMATTER else ARTIFACT_OTHER_YEAR_EN_FORMATTER
     }
     return target.format(formatter)
-}
-
-/** 按日期分组时的自然日标题。 */
-private fun formatArtifactDateGroup(epochMs: Double): String {
-    if (epochMs <= 0.0) return KettuStrings.t("Earlier")
-    val zone = ZoneId.systemDefault()
-    val nowDate = LocalDate.now(zone)
-    val target = Instant.ofEpochMilli(epochMs.toLong()).atZone(zone)
-    val targetDate = target.toLocalDate()
-    val sameYear = targetDate.year == nowDate.year
-    val dayDiff = ChronoUnit.DAYS.between(targetDate, nowDate)
-    return when {
-        sameYear && dayDiff == 0L -> KettuStrings.t("Today")
-        sameYear && dayDiff == 1L -> KettuStrings.t("Yesterday")
-        sameYear && dayDiff in 2L..6L -> KettuStrings.t("This week")
-        sameYear && targetDate.month == nowDate.month -> KettuStrings.t("This month")
-        else -> {
-            val isZh = KettuStrings.isChinese()
-            val formatter = if (sameYear) {
-                if (isZh) ARTIFACT_MONTH_ZH_FORMATTER else ARTIFACT_MONTH_EN_FORMATTER
-            } else {
-                if (isZh) ARTIFACT_YEAR_MONTH_ZH_FORMATTER else ARTIFACT_YEAR_MONTH_EN_FORMATTER
-            }
-            target.format(formatter)
-        }
-    }
 }
 
 // ============================================================================
@@ -352,6 +308,7 @@ private data class HostArtifactsBucket(
 fun ArtifactsTabScreen(
     app: AppModel,
     onNavigate: (AppRoute) -> Unit,
+    transparentBackground: Boolean = false,
 ) {
     val langVersion = LocalLanguageVersion.current
     val _langGuard = langVersion
@@ -621,8 +578,11 @@ fun ArtifactsTabScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.app),
+            .then(if (transparentBackground) Modifier else Modifier.background(colors.app)),
     ) {
+        if (!transparentBackground) {
+            DeepSpaceAmbientBackdrop()
+        }
         PullToRefreshBox(
             isRefreshing = refreshing,
             state = pullState,
@@ -1790,256 +1750,6 @@ fun ArtifactsTabScreen(
                 }
             },
         )
-    }
-}
-
-// ============================================================================
-// 2. SessionArtifactsPanelScreen：单会话 / 项目 Artifacts 面板页
-// ============================================================================
-
-/**
- * 单个会话产出的 Artifacts 面板页。
- * 展示该会话（及所在项目）创建的全部 Artifact，标出「This session」，点击进入 ArtifactViewerScreen。
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SessionArtifactsPanelScreen(
-    app: AppModel,
-    host: HostModel,
-    sessionRef: SessionRef,
-    onBack: () -> Unit,
-    onNavigate: (AppRoute) -> Unit,
-) {
-    val langVersion = LocalLanguageVersion.current
-    val _langGuard = langVersion
-    val colors = Palette.colors
-    val hostUi by host.state.collectAsState()
-    val summary = host.sessionSummary(sessionRef.sessionId)
-    val projectPath = summary?.projectPath.orEmpty()
-    val projectName = artifactHostProjectName(host, projectPath, summary?.scratch == true)
-
-    var allArtifacts by remember { mutableStateOf<List<ArtifactSummary>>(emptyList()) }
-    var sharing by remember { mutableStateOf<SharingStatus?>(null) }
-    var commentCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var onlyThisSession by remember { mutableStateOf(true) }
-    var reloadTick by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(host.id, sessionRef.sessionId, reloadTick) {
-        loading = true
-        error = null
-        runCatchingActive {
-            val list = host.client.artifacts(deleted = false)
-            val sh = runCatchingActive { if (host.client.publishes()) host.client.sharingStatus() else null }.getOrNull()
-            allArtifacts = list
-            sharing = sh
-            // 若当前会话尚无产物但同项目下有产物，自动切到展示同项目产物，避免空屏幕
-            if (list.none { it.sessionId == sessionRef.sessionId } &&
-                projectPath.isNotBlank() &&
-                list.any { it.project == projectPath && !it.scratch }
-            ) {
-                onlyThisSession = false
-            }
-            val relevant = list.filter {
-                it.sessionId == sessionRef.sessionId || (projectPath.isNotBlank() && it.project == projectPath && !it.scratch)
-            }
-            val counts = LinkedHashMap<String, Int>()
-            coroutineScope {
-                relevant.take(20).map { art ->
-                    async {
-                        val threads = runCatchingActive { host.client.artifactComments(art.id) }.getOrNull()
-                        if (threads != null) art.id to threads.count { !it.isResolved } else null
-                    }
-                }.awaitAll().filterNotNull().forEach { (id, cnt) -> counts[id] = cnt }
-            }
-            commentCounts = counts
-        }.onFailure {
-            error = it.message ?: KettuStrings.t("Failed to load")
-        }
-        loading = false
-    }
-
-    val sessionItems = remember(allArtifacts, sharing, commentCounts, sessionRef.sessionId) {
-        allArtifacts
-            .filter { it.sessionId == sessionRef.sessionId }
-            .sortedByDescending { it.updatedAt }
-            .map { art ->
-                GalleryArtifactItem(
-                    host = host,
-                    artifact = art,
-                    published = sharing?.page(art.id),
-                    openComments = commentCounts[art.id] ?: 0,
-                )
-            }
-    }
-
-    val projectItems = remember(allArtifacts, sharing, commentCounts, projectPath, sessionRef.sessionId) {
-        allArtifacts
-            .filter {
-                it.sessionId == sessionRef.sessionId ||
-                    (projectPath.isNotBlank() && it.project == projectPath && !it.scratch)
-            }
-            .sortedByDescending { it.updatedAt }
-            .map { art ->
-                GalleryArtifactItem(
-                    host = host,
-                    artifact = art,
-                    published = sharing?.page(art.id),
-                    openComments = commentCounts[art.id] ?: 0,
-                )
-            }
-    }
-
-    val shownItems = if (onlyThisSession) sessionItems else projectItems
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.app),
-    ) {
-        // 顶部导航栏
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.app)
-                .topSafeInsetPadding(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(colors.card)
-                        .border(0.5.dp, colors.line, CircleShape)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    KettuIconView(icon = KettuIcon.Back, size = 18.dp, tint = colors.ink)
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = KettuStrings.t("Artifacts"),
-                        style = KettuType.navTitle,
-                        color = colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = summary?.title?.takeIf { it.isNotBlank() } ?: projectName,
-                        style = KettuType.facts,
-                        color = colors.ink3,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                RoundToolIconButton(
-                    icon = KettuIcon.Refresh,
-                    active = loading,
-                    contentDescription = KettuStrings.t("Refresh"),
-                    onClick = { reloadTick++ },
-                )
-            }
-            HorizontalDivider(color = colors.lineSubtle, thickness = 0.5.dp)
-        }
-
-        // 会话 / 项目范围切换胶囊
-        if (projectPath.isNotBlank()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ArtifactFilterChip(
-                    label = "${KettuStrings.t("This session")} (${sessionItems.size})",
-                    selected = onlyThisSession,
-                    onClick = { onlyThisSession = true },
-                )
-                ArtifactFilterChip(
-                    label = "${KettuStrings.t("In this project")} (${projectItems.size})",
-                    selected = !onlyThisSession,
-                    onClick = { onlyThisSession = false },
-                )
-            }
-        }
-
-        if (loading) {
-            ArtifactSkeletonGrid()
-        } else if (error != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SelectionContainer {
-                    Text(text = error.orEmpty(), style = KettuType.facts, color = colors.danger)
-                }
-                KettuButton(
-                    text = KettuStrings.t("Retry"),
-                    style = KettuButtonStyle.Subtle,
-                    compact = true,
-                    onClick = { reloadTick++ },
-                )
-            }
-        } else if (shownItems.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                KettuIconView(icon = KettuIcon.Artifacts, size = 32.dp, tint = colors.faint)
-                Text(
-                    text = KettuStrings.t("No artifacts in this session yet"),
-                    style = KettuType.rowTitle,
-                    color = colors.ink2,
-                )
-                Text(
-                    text = KettuStrings.t("Ask the agent for a report, a deck or a prototype."),
-                    style = KettuType.facts,
-                    color = colors.ink3,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
-            ) {
-                val pairs = shownItems.chunked(2)
-                items(pairs, key = { row -> "sess_art_" + row.joinToString("_") { it.key } }) { pair ->
-                    ArtifactTwoColumnRow(
-                        pair = pair,
-                        showHostName = false,
-                        inTrash = false,
-                        sessionTagId = sessionRef.sessionId,
-                        onClick = { item ->
-                            onNavigate(AppRoute.Artifact(host.id, item.artifact.id))
-                        },
-                        onLongClick = { item ->
-                            onNavigate(AppRoute.Artifact(host.id, item.artifact.id, initialSheet = "versions"))
-                        },
-                    )
-                }
-            }
-        }
-        // 保持 hostUi 订阅避免未使用告警
-        if (hostUi.id.isEmpty()) Spacer(Modifier.height(0.dp))
     }
 }
 

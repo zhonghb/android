@@ -36,8 +36,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import sh.kettu.android.app.AppModel
 import sh.kettu.android.app.AppRoute
-import sh.kettu.android.app.HostModel
-import sh.kettu.android.app.HostUiState
 import sh.kettu.android.app.KettuStrings
 import sh.kettu.android.app.SessionRef
 import sh.kettu.android.app.TaskRef
@@ -62,7 +60,6 @@ import sh.kettu.android.ui.home.buildHostHomeTree
 import sh.kettu.android.ui.home.displayTitle
 import sh.kettu.android.ui.home.formatRelativeClock
 import sh.kettu.android.ui.home.formatShortAgo
-import sh.kettu.android.ui.home.hostHomeDerivedCache
 import sh.kettu.android.ui.home.projectDisplayName
 import sh.kettu.android.ui.main.RegisterTabletWorkbenchHeader
 import sh.kettu.android.ui.main.SecondaryTopBar
@@ -117,15 +114,6 @@ internal fun classifyOverviewBucket(
     } else {
         OverviewBucket.Stopped
     }
-}
-
-/** Counts NeedsYou items across [hosts] using cached Home trees. */
-internal fun computeOverviewAttentionCount(hosts: List<Pair<HostModel, HostUiState>>): Int {
-    var count = 0
-    for ((host, state) in hosts) {
-        count += hostHomeDerivedCache(host, state).overviewAttentionCount
-    }
-    return count
 }
 
 private data class OverviewDetailItem(

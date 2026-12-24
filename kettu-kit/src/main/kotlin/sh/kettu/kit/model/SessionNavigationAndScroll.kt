@@ -7,13 +7,6 @@ package sh.kettu.kit.model
 object SessionNavigationHelpers {
 
     /**
-     * Waiting permission count across all OTHER sessions (`(total - excluded).coerceAtLeast(0)`),
-     * matching iOS `ExternalNavigationPlan.waitingPermissionCountElsewhere`.
-     */
-    fun waitingPermissionCountElsewhere(totalCount: Int, excludedCount: Int): Int =
-        (totalCount - excludedCount).coerceAtLeast(0)
-
-    /**
      * Formats a waiting badge count, capping above 99 as `"99+"`.
      */
     fun formatWaitingBadge(count: Int): String? = when {

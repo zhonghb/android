@@ -550,10 +550,6 @@ class AppLockController(context: Context) {
         }
     }
 
-    fun onLeaveTerminal() {
-        terminalLeftAtMs = System.currentTimeMillis()
-    }
-
     fun isTerminalLocked(): Boolean {
         if (!terminalUnlocked) return true
         if (terminalLeftAtMs > 0L && System.currentTimeMillis() - terminalLeftAtMs > 5 * 60_000L) {

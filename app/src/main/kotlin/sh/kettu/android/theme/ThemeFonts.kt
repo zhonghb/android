@@ -146,8 +146,6 @@ val LocalActiveThemeFonts = staticCompositionLocalOf { ActiveThemeFonts.BUILT_IN
 object ThemeFontLoader {
     private val cache = ConcurrentHashMap<String, Pair<Typeface, FontFamily>>()
 
-    fun loadTypeface(file: File?): Typeface? = loadEntry(file)?.first
-
     fun loadFontFamily(file: File?): FontFamily? = loadEntry(file)?.second
 
     fun clear() {

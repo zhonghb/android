@@ -147,9 +147,6 @@ data class SheetRange(
     val endRow: Int,
     val endCol: Int,
 ) {
-    val rowSpan: Int get() = endRow - startRow + 1
-    val colSpan: Int get() = endCol - startCol + 1
-
     operator fun contains(addr: SheetAddress): Boolean =
         addr.row in startRow..endRow && addr.col in startCol..endCol
 }

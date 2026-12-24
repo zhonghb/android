@@ -265,9 +265,6 @@ fun KettuSwitch(
     }
 }
 
-/** 点阵与呼吸脉冲加载动画的帧率上限（30 fps），避免 120Hz 高刷屏高频重绘耗电。 */
-internal const val DOT_ANIMATION_FPS: Int = 30
-
 /** 30 fps 对应的单帧步进间隔（约 33 ms）。 */
 internal const val DOT_FRAME_INTERVAL_MS: Long = 33L
 

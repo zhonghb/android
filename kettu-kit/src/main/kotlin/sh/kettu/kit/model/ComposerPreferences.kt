@@ -105,21 +105,4 @@ object ReturnKeyPolicy {
         return ReturnKeyAction.PASSTHROUGH
     }
 
-    /**
-     * Returns `true` when a soft-keyboard Return key press should be intercepted as a submit
-     * action instead of inserting a newline.
-     */
-    fun shouldSubmitSoftReturn(
-        returnToSend: Boolean,
-        hasSubmitHandler: Boolean,
-        isComposing: Boolean,
-        isPasting: Boolean,
-        isInsertingNewline: Boolean,
-        replacementText: String,
-    ): Boolean {
-        if (!returnToSend || !hasSubmitHandler || isComposing || isPasting || isInsertingNewline) {
-            return false
-        }
-        return replacementText == "\n"
-    }
 }

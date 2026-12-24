@@ -266,11 +266,6 @@ object BotV2Labels {
         BotSshGrantLevel.EXEC -> KettuStrings.t("Exec")
     }
 
-    fun sshLevelSummary(level: BotSshGrantLevel): String = when (level) {
-        BotSshGrantLevel.READ -> KettuStrings.t("Inspect files and read-only diagnostics on this server.")
-        BotSshGrantLevel.EXEC -> KettuStrings.t("Run remote commands over SSH on this server.")
-    }
-
     fun requestStatusLabel(status: BotRequestStatus): String = when (status) {
         BotRequestStatus.Received -> KettuStrings.t("Received")
         BotRequestStatus.Queued -> KettuStrings.t("Queued")
@@ -301,12 +296,6 @@ object BotV2Labels {
         BotDeliveryAction.DISCARD -> KettuStrings.t("Discard")
         BotDeliveryAction.HOLD -> KettuStrings.t("Hold")
         BotDeliveryAction.CONTINUE -> KettuStrings.t("Continue")
-    }
-
-    fun deliveryChoiceLabel(choice: BotDeliveryChoice): String = when (choice) {
-        BotDeliveryChoice.PUSH_PR -> KettuStrings.t("Push & open PR")
-        BotDeliveryChoice.MERGE -> KettuStrings.t("Merge")
-        BotDeliveryChoice.DISCARD -> KettuStrings.t("Discard")
     }
 
     fun deliveryStepKindLabel(kind: BotDeliveryStepKind): String = when (kind) {
@@ -403,12 +392,6 @@ object BotV2Labels {
         is BotGrant.Computer -> KettuIcon.Computer
         is BotGrant.Ssh -> KettuIcon.Server
         is BotGrant.McpTool -> KettuIcon.Wrench
-    }
-
-    fun webhookAuthModeLabel(mode: BotWebhookAuthMode): String = when (mode) {
-        BotWebhookAuthMode.SIGNATURE -> KettuStrings.t("HMAC signature")
-        BotWebhookAuthMode.TOKEN -> KettuStrings.t("Static token")
-        BotWebhookAuthMode.NONE -> KettuStrings.t("No auth (URL only)")
     }
 
     fun webhookAuthModeShortLabel(mode: BotWebhookAuthMode): String = when (mode) {

@@ -29,7 +29,6 @@ import sh.kettu.kit.model.KettuRole
 import sh.kettu.kit.model.ListingChange
 import sh.kettu.kit.model.PublishVisibility
 import sh.kettu.kit.model.LocalSkillPreview
-import sh.kettu.kit.model.MarketAccount
 import sh.kettu.kit.model.MarketAgents
 import sh.kettu.kit.model.MarketCatalog
 import sh.kettu.kit.model.MarketConnection
@@ -41,7 +40,6 @@ import sh.kettu.kit.model.MarketSearch
 import sh.kettu.kit.model.MarketServer
 import sh.kettu.kit.model.MarketSettings
 import sh.kettu.kit.model.MarketSkill
-import sh.kettu.kit.model.MarketSkillRepository
 import sh.kettu.kit.model.MarketSkills
 import sh.kettu.kit.model.MarketVersionFiles
 import sh.kettu.kit.model.McpStatus
@@ -92,12 +90,6 @@ suspend fun HostClient.marketConnections(): Map<String, MarketConnection> = call
 suspend fun HostClient.marketSkills(refresh: Boolean = false): MarketSkills =
     call("market.skills", if (refresh) buildJsonObject { put("refresh", true) } else JsonObject(emptyMap()))
 
-suspend fun HostClient.skillRepository(id: String, refresh: Boolean = false): MarketSkillRepository =
-    call("market.skillRepository", buildJsonObject {
-        put("id", id)
-        if (refresh) put("refresh", true)
-    })
-
 suspend fun HostClient.marketplace(): MarketSettings {
     val settings = channel.request("settings.get") as? JsonObject
     val el = settings?.get("marketplace")
@@ -143,12 +135,6 @@ suspend fun HostClient.marketConnect(
     put("serverId", serverId)
     if (openOnHost) put("openOnHost", true)
 })
-
-/** [marketConnect] 的兼容别名，默认 `openOnHost = true`。 */
-suspend fun HostClient.connectServer(
-    serverId: String,
-    openOnHost: Boolean = true,
-): ConnectStart = marketConnect(serverId = serverId, openOnHost = openOnHost)
 
 /** 请求主机在本地浏览器重新打开进行中的 OAuth 登录链接（仅接受 loginId，由主机查表打开）。 */
 suspend fun HostClient.marketOpenConnect(loginId: String): MarketOpenConnectResult =
@@ -307,13 +293,6 @@ suspend fun HostClient.bundleCancel(token: String) {
 // ----------------------------------------------------------------------------
 // Published 发布管理
 // ----------------------------------------------------------------------------
-
-suspend fun HostClient.marketAccount(): MarketAccount? {
-    val result = channel.request("market.account") as? JsonObject
-    val accountEl = result?.get("account")
-    if (accountEl == null || accountEl is JsonNull) return null
-    return ModelJson.decodeFromJsonElement(accountEl)
-}
 
 suspend fun HostClient.marketPublished(): MarketPublished = call("market.published")
 

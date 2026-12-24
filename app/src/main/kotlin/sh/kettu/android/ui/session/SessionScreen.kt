@@ -251,7 +251,7 @@ import kotlin.math.roundToInt
 
 /**
  * Bridge connecting the active [SessionScreen] to shell-level Workbench actions (Phone
- * `SessionWorkbenchSheet`, Tablet Column 3 `SessionWorkbenchPane`) and Tablet keyboard shortcuts.
+ * `SessionWorkbenchSheet`, Tablet Column 3) and Tablet keyboard shortcuts.
  */
 @Stable
 class SessionActionBridge {
@@ -1054,10 +1054,14 @@ fun SessionScreen(
     }
 
     CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.app),
+    ) {
+    DeepSpaceAmbientBackdrop(starryAlpha = 0.36f)
+    Column(
+        modifier = Modifier.fillMaxSize(),
     ) {
         // 1. Symmetric top navigation bar with corner waiting badge, stable dual-line title & Swarm status chip
         SessionTopBar(
@@ -1311,7 +1315,6 @@ fun SessionScreen(
                     .imePadding()
                     .kettuHazeSource(hazeState),
             ) {
-                DeepSpaceAmbientBackdrop()
                 ThemeBackgroundLayer(
                     region = KettuThemeBackgroundRegion.THREAD,
                     fallbackRegion = KettuThemeBackgroundRegion.WINDOW,
@@ -2448,6 +2451,7 @@ fun SessionScreen(
         }
     }
     }
+    }
 
     // ========================================================================
     // 各类菜单、面板网格、Worktree、重命名、删除、侧聊、图片预览与外链确认弹窗
@@ -2874,7 +2878,7 @@ fun SessionScreen(
 }
 
 // ============================================================================
-// Top utility strips: SessionFindBar / StatusStripBanner
+// Top utility strips: SessionFindBar
 // ============================================================================
 
 @Composable
@@ -2951,55 +2955,6 @@ private fun SessionFindBar(
             )
         }
         HorizontalDivider(color = colors.line, thickness = 0.5.dp)
-    }
-}
-
-@Composable
-private fun StatusStripBanner(
-    icon: KettuIcon,
-    message: String,
-    bg: Color,
-    fg: Color,
-    leading: (@Composable () -> Unit)? = null,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-) {
-    val colors = Palette.colors
-    Column(modifier = Modifier.fillMaxWidth().background(bg)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (leading != null) {
-                leading()
-            } else {
-                KettuIconView(icon = icon, size = 14.dp, tint = fg)
-            }
-            SelectionContainer(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = message,
-                    style = KettuType.facts,
-                    color = fg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (actionLabel != null && onAction != null) {
-                Text(
-                    text = actionLabel,
-                    style = KettuType.facts.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.control,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onAction)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
-        HorizontalDivider(color = colors.lineSubtle, thickness = 0.5.dp)
     }
 }
 

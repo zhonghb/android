@@ -24,7 +24,6 @@ import sh.kettu.kit.model.ProviderSyncApplyInput
 import sh.kettu.kit.model.ProviderSyncModelsResult
 import sh.kettu.kit.model.ProviderTestInput
 import sh.kettu.kit.model.ProviderTestResult
-import sh.kettu.kit.model.ProviderUpdatePatch
 import sh.kettu.kit.model.SessionProviderSwitchResult
 import sh.kettu.kit.model.SessionProviderView
 
@@ -33,23 +32,11 @@ import sh.kettu.kit.model.SessionProviderView
 suspend fun HostClient.listProviders(): List<HostModelProvider> =
     call("providers.list")
 
-suspend fun HostClient.getProvider(providerId: String): HostModelProvider? =
-    callNullable("providers.get", buildJsonObject { put("providerId", providerId) })
-
 suspend fun HostClient.providerPresets(refresh: Boolean = false): ProviderPresetsState =
     call("providers.presets", buildJsonObject { put("refresh", refresh) })
 
 suspend fun HostClient.createProvider(input: ProviderCreateInput): HostModelProvider =
     call("providers.create", input.toJson())
-
-suspend fun HostClient.updateProvider(providerId: String, patch: ProviderUpdatePatch): HostModelProvider =
-    call(
-        "providers.update",
-        buildJsonObject {
-            put("providerId", providerId)
-            put("patch", patch.toJson())
-        },
-    )
 
 suspend fun HostClient.setProviderApiKey(providerId: String, apiKey: String): HostModelProvider =
     call(

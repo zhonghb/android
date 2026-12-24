@@ -23,7 +23,6 @@ import sh.kettu.kit.core.str
 import sh.kettu.kit.remote.Relay
 import sh.kettu.kit.remote.executeCancellable
 import java.io.ByteArrayOutputStream
-import java.net.URI
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -454,25 +453,6 @@ class AccountService(
         internal const val REPORT_UPLOAD_TIMEOUT_MS: Long = 120_000L
         private val REPORT_ID_REGEX = Regex("^KR-[0-9A-HJKMNP-TV-Z]{6}$")
         private val strictJson = Json { ignoreUnknownKeys = true; isLenient = false }
-
-        /** 解析开发环境自定义的账号服务基地址（仅允许 http/https，拒绝 query 与 fragment，去除尾斜杠）。 */
-        fun parseBase(text: String): String? {
-            val trimmed = text.trim()
-            val uri = try {
-                URI(trimmed)
-            } catch (_: Exception) {
-                return null
-            }
-            val scheme = uri.scheme?.lowercase() ?: return null
-            if (scheme != "https" && scheme != "http") return null
-            if (uri.host.isNullOrEmpty()) return null
-            if (uri.rawQuery != null || uri.rawFragment != null) return null
-            var result = uri.toString()
-            while (result.endsWith("/")) {
-                result = result.dropLast(1)
-            }
-            return result
-        }
 
         /** 按 `application/x-www-form-urlencoded` 格式编码表单字段（与 URLSearchParams 一致）。 */
         fun formBody(fields: Map<String, String>): ByteArray {

@@ -1656,25 +1656,6 @@ private fun DigestExpandBanner(
 }
 
 @Composable
-private fun ToolStatusIndicator(status: ToolEntry.Status) {
-    val colors = Palette.colors
-    when (status) {
-        ToolEntry.Status.IN_PROGRESS, ToolEntry.Status.PENDING -> {
-            DotMatrix(size = 11.dp, color = colors.fox, animated = true)
-        }
-        ToolEntry.Status.COMPLETED -> {
-            KettuIconView(icon = KettuIcon.Check, size = 13.dp, tint = colors.ok)
-        }
-        ToolEntry.Status.FAILED -> {
-            KettuIconView(icon = KettuIcon.XCircle, size = 13.dp, tint = colors.dangerStrong)
-        }
-        ToolEntry.Status.CANCELLED -> {
-            KettuIconView(icon = KettuIcon.Close, size = 12.dp, tint = colors.faint)
-        }
-    }
-}
-
-@Composable
 private fun MemoryWorkStepItem(
     entry: MemoryWriteEntry,
     lone: Boolean = false,
@@ -5660,13 +5641,6 @@ internal fun extractToolOutputTailPreview(
         if (collected.size >= maxLines) break
     }
     return collected.asReversed()
-}
-
-/** 格式化展开态工具输出：剥离外层代码围栏，超长时保留最新尾窗并在开头附省略提示。 */
-internal fun formatExpandedToolOutput(markdown: String, maxChars: Int = 12_000): String {
-    val plain = stripToolMarkdownFence(markdown).trimEnd('\n')
-    if (plain.length <= maxChars) return plain
-    return "…\n" + plain.takeLast(maxChars)
 }
 
 private fun formatByteSize(bytes: Int): String = when {

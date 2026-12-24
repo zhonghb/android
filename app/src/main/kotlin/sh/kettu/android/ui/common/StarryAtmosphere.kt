@@ -1,11 +1,7 @@
 package sh.kettu.android.ui.common
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.content.Context
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,7 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,19 +29,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.delay
 import sh.kettu.android.R
 import sh.kettu.android.theme.LocalProtectedSurface
 import sh.kettu.android.theme.Palette
+import java.util.concurrent.FutureTask
+import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -83,6 +87,35 @@ object StarryTokens {
 }
 
 /**
+ * The Milky Way artwork, decoded once for every screen that shows it. [preload] decodes it off the
+ * main thread as the activity starts, where decoding it took a good part of the first frame.
+ */
+internal object GalaxyArtwork {
+    private val lock = Any()
+    private var decoding: FutureTask<ImageBitmap>? = null
+
+    private fun task(context: Context): Pair<FutureTask<ImageBitmap>, Boolean> = synchronized(lock) {
+        decoding?.let { return it to false }
+        val resources = context.applicationContext.resources
+        val task = FutureTask { ImageBitmap.imageResource(resources, R.drawable.bg_launcher_galaxy) }
+        decoding = task
+        task to true
+    }
+
+    fun preload(context: Context) {
+        val (task, isNew) = task(context)
+        if (isNew) thread(name = "kettu-galaxy") { task.run() }
+    }
+
+    /** Waits for a decoding under way; one not begun runs here. */
+    fun bitmap(context: Context): ImageBitmap {
+        val (task, isNew) = task(context)
+        if (isNew) task.run()
+        return task.get()
+    }
+}
+
+/**
  * Full-bleed starry Milky Way galaxy backdrop for the Centered Launcher Home & Bot Focused Launcher.
  * Renders the warm-stardust Milky Way artwork fading seamlessly into deep-space obsidian at the
  * lower half in dark mode, and degrades to a soft neutral atmospheric wash in light mode.
@@ -90,8 +123,8 @@ object StarryTokens {
 @Composable
 fun StarryGalaxyBackdrop(
     modifier: Modifier = Modifier,
-    bottomDarkenStart: Float = 0.42f,
-    imageAlpha: Float = 0.92f,
+    bottomDarkenStart: Float = 0.48f,
+    imageAlpha: Float = 1.0f,
 ) {
     val colors = Palette.colors
     if (LocalProtectedSurface.current) {
@@ -105,24 +138,24 @@ fun StarryGalaxyBackdrop(
     ) {
         if (colors.isDark) {
             Image(
-                painter = painterResource(id = R.drawable.bg_launcher_galaxy),
+                bitmap = GalaxyArtwork.bitmap(LocalContext.current),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
                 alpha = imageAlpha,
                 modifier = Modifier.fillMaxSize(),
             )
-            // Seamless vertical atmospheric vignette so the lower half stays rich deep obsidian
-            // for crisp card readability and floating composer focus.
+            // Seamless vertical atmospheric vignette so the upper Milky Way shines vividly
+            // while the lower half stays rich deep obsidian for card readability and composer focus.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.00f to colors.app.copy(alpha = 0.22f),
-                            0.24f to Color.Transparent,
-                            bottomDarkenStart to colors.app.copy(alpha = 0.30f),
-                            0.74f to colors.app.copy(alpha = 0.88f),
+                            0.00f to colors.app.copy(alpha = 0.06f),
+                            0.20f to Color.Transparent,
+                            bottomDarkenStart to colors.app.copy(alpha = 0.24f),
+                            0.78f to colors.app.copy(alpha = 0.86f),
                             1.00f to colors.app,
                         ),
                     ),
@@ -133,9 +166,10 @@ fun StarryGalaxyBackdrop(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to Color(0xFFEFF3FA),
-                            0.35f to colors.app,
-                            1.0f to colors.app,
+                            0.00f to Color(0xFFE7EDF8),
+                            0.28f to Color(0xFFF6F4F0),
+                            0.60f to colors.app,
+                            1.00f to colors.app,
                         ),
                     ),
             )
@@ -144,31 +178,52 @@ fun StarryGalaxyBackdrop(
 }
 
 /**
- * Subtle warm champagne-gold upper ambient wash over deep-space obsidian for Option A secondary
- * screens (You/Settings, Projects tree, Artifacts, Routines, Usage, Session chat, Bot chat),
- * keeping dense reading/code surfaces completely distraction-free while echoing the starry theme.
+ * Restrained starry galaxy crown + warm champagne-gold upper ambient wash over deep-space obsidian
+ * for Option A secondary screens (You/Settings, Projects tree, Artifacts, Routines, Usage,
+ * Overview, Session chat, Bot chat), keeping dense reading/code surfaces distraction-free while
+ * carrying the unmistakable warm-stardust Milky Way theme across every screen.
  */
 @Composable
 fun DeepSpaceAmbientBackdrop(
     modifier: Modifier = Modifier,
+    starryAlpha: Float = 0.42f,
 ) {
     val colors = Palette.colors
     if (!colors.isDark || LocalProtectedSurface.current) return
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawBehind {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        0.0f to StarryTokens.WarmGoldGlow.copy(alpha = 0.085f),
-                        0.55f to Color(0xFF1D2944).copy(alpha = 0.06f),
-                        1.0f to Color.Transparent,
-                        center = Offset(size.width * 0.5f, -size.height * 0.04f),
-                        radius = size.width * 0.95f,
+    Box(modifier = modifier.fillMaxSize()) {
+        Image(
+            bitmap = GalaxyArtwork.bitmap(LocalContext.current),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            alpha = starryAlpha,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to colors.app.copy(alpha = 0.14f),
+                        0.22f to colors.app.copy(alpha = 0.36f),
+                        0.46f to colors.app.copy(alpha = 0.90f),
+                        0.62f to colors.app,
+                        1.00f to colors.app,
                     ),
                 )
-            },
-    )
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            0.0f to StarryTokens.WarmGoldGlow.copy(alpha = 0.14f),
+                            0.52f to Color(0xFF1D2944).copy(alpha = 0.09f),
+                            1.0f to Color.Transparent,
+                            center = Offset(size.width * 0.5f, -size.height * 0.04f),
+                            radius = size.width * 0.95f,
+                        ),
+                    )
+                },
+        )
+    }
 }
 
 /**
@@ -245,14 +300,99 @@ fun Modifier.warmFocusRim(
         .border(1.dp, StarryTokens.WarmFocusRimBrush, shape)
 }
 
+/** One stroll: left, a slip, back up, and right again. */
+private const val CLAWD_STROLL_MS = 9_600L
+
+/** How long Clawd stands between strolls. Nothing is drawn meanwhile, so an open page can idle. */
+private const val CLAWD_REST_MS = 10_000L
+
+/** Plenty for a pixel mascot. Every frame of it has the whole window drawn. */
+private const val CLAWD_FRAME_MS = 33L
+
+private class ClawdPose(
+    val xDp: Float = 0f,
+    val yDp: Float = 0f,
+    val rotDeg: Float = 0f,
+    val facingRight: Boolean = false,
+    val legStep: Int = 0,
+    val slipped: Boolean = false,
+    val sparkAlpha: Float = 0f,
+)
+
+/**
+ * Where Clawd is at [progress] of a stroll:
+ * [0.00..0.44]: stroll left (offsetX 0 -> -44dp)
+ * [0.44..0.52]: slip & fall forward flat onto the rim (rot 0 -> -84 deg, brief hop then drop)
+ * [0.52..0.63]: lie flat with tiny dazed wiggle + spark pixels
+ * [0.63..0.71]: spring upright back onto feet (rot -84 -> 0 deg + tiny bounce)
+ * [0.71..1.00]: stroll right back to starting perch (offsetX -44 -> 0dp)
+ */
+private fun clawdPose(progress: Float): ClawdPose {
+    val travelDp = 44f
+    val pi = PI.toFloat()
+    return when {
+        progress <= 0f || progress >= 1f -> ClawdPose()
+        progress < 0.44f -> {
+            val u = progress / 0.44f
+            val stepWave = sin(u * 12f * pi)
+            ClawdPose(xDp = -travelDp * u, yDp = -abs(stepWave) * 1.4f, legStep = if (stepWave >= 0f) 1 else 2)
+        }
+        progress < 0.52f -> {
+            val u = (progress - 0.44f) / 0.08f
+            val eased = 1f - (1f - u) * (1f - u)
+            ClawdPose(
+                xDp = -travelDp - 4f * eased,
+                // Little slip-hop before landing flat on the border.
+                yDp = if (u < 0.45f) -2.8f * sin((u / 0.45f) * pi) else 3.2f * ((u - 0.45f) / 0.55f),
+                rotDeg = -84f * eased,
+                slipped = u > 0.35f,
+                sparkAlpha = if (u > 0.4f) ((u - 0.4f) / 0.6f).coerceIn(0f, 1f) else 0f,
+            )
+        }
+        progress < 0.63f -> {
+            val u = (progress - 0.52f) / 0.11f
+            ClawdPose(
+                xDp = -travelDp - 4f,
+                yDp = 3.2f + sin(u * 4f * pi) * 0.35f,
+                rotDeg = -84f + sin(u * 4f * pi) * 2.5f,
+                slipped = true,
+                sparkAlpha = (1f - u * 0.85f).coerceIn(0f, 1f),
+            )
+        }
+        progress < 0.71f -> {
+            val u = (progress - 0.63f) / 0.08f
+            val eased = u * u * (3f - 2f * u)
+            ClawdPose(
+                xDp = -travelDp - 4f * (1f - eased),
+                // Spring back upright with a tiny recovery hop.
+                yDp = 3.2f * (1f - eased) - sin(u * pi) * 3.0f,
+                rotDeg = -84f * (1f - eased),
+                facingRight = u > 0.5f,
+                slipped = u < 0.4f,
+            )
+        }
+        else -> {
+            val u = (progress - 0.71f) / 0.29f
+            val stepWave = sin(u * 9f * pi)
+            ClawdPose(
+                xDp = -travelDp * (1f - u),
+                yDp = -abs(stepWave) * 1.4f,
+                facingRight = true,
+                legStep = if (stepWave >= 0f) 1 else 2,
+            )
+        }
+    }
+}
+
 /**
  * 8-bit terracotta-coral pixel Claude mascot (Clawd) perched along the top-right border of
  * floating composers:
  * - Strolls left with alternating pixel legs
  * - Suddenly slips and tumbles flat onto the warm-gold border (squinted eyes + tiny pixel sparks)
- * - Pauses briefly, springs upright with a gentle bounce, and resumes strolling right
+ * - Pauses briefly, springs upright with a gentle bounce, strolls right, and rests before the next
  *
- * Honors the device's system animation setting: renders calmly standing when reduced motion is on.
+ * The pose is read only while drawing, so a stroll recomposes nothing. Honors the device's system
+ * animation setting: renders calmly standing when reduced motion is on.
  */
 @Composable
 fun ClawdStrollingMascot(
@@ -260,21 +400,24 @@ fun ClawdStrollingMascot(
 ) {
     val context = LocalContext.current
     val animationsEnabled = remember(context) { isSystemAnimationEnabled(context) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val pose = remember { mutableStateOf(ClawdPose()) }
 
-    val progress: Float = if (animationsEnabled) {
-        val transition = rememberInfiniteTransition(label = "clawdStroll")
-        val value by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 9600, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "clawdCycle",
-        )
-        value
-    } else {
-        0f
+    if (animationsEnabled) {
+        LaunchedEffect(lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    val startMs = SystemClock.uptimeMillis()
+                    while (true) {
+                        val elapsed = SystemClock.uptimeMillis() - startMs
+                        pose.value = clawdPose(elapsed.toFloat() / CLAWD_STROLL_MS)
+                        if (elapsed >= CLAWD_STROLL_MS) break
+                        delay(CLAWD_FRAME_MS)
+                    }
+                    delay(CLAWD_REST_MS)
+                }
+            }
+        }
     }
 
     // Track width: 72dp along the top-right composer border; mascot canvas: 26dp x 22dp.
@@ -282,89 +425,19 @@ fun ClawdStrollingMascot(
         modifier = modifier.size(width = 76.dp, height = 24.dp),
         contentAlignment = Alignment.BottomEnd,
     ) {
-        // Compute motion kinematics across the 9.6s cycle:
-        // [0.00..0.44]: stroll left (offsetX 0 -> -44dp)
-        // [0.44..0.52]: slip & fall forward flat onto the rim (rot 0 -> -84 deg, brief hop then drop)
-        // [0.52..0.63]: lie flat with tiny dazed wiggle + spark pixels
-        // [0.63..0.71]: spring upright back onto feet (rot -84 -> 0 deg + tiny bounce)
-        // [0.71..1.00]: stroll right back to starting perch (offsetX -44 -> 0dp)
-        val travelDp = 44f
-        var xDp = 0f
-        var yDp = 0f
-        var rotDeg = 0f
-        var facingRight = false
-        var legStep = 0
-        var slipped = false
-        var sparkAlpha = 0f
-
-        when {
-            !animationsEnabled -> {
-                xDp = -8f
-                yDp = 0f
-                rotDeg = 0f
-                facingRight = false
-                legStep = 0
-            }
-            progress < 0.44f -> {
-                val u = progress / 0.44f
-                xDp = -travelDp * u
-                val stepWave = sin(u * 12f * PI.toFloat())
-                yDp = -abs(stepWave) * 1.4f
-                legStep = if (stepWave >= 0f) 1 else 2
-                facingRight = false
-            }
-            progress < 0.52f -> {
-                val u = (progress - 0.44f) / 0.08f
-                val eased = 1f - (1f - u) * (1f - u)
-                xDp = -travelDp - 4f * eased
-                // Little slip-hop before landing flat on the border.
-                yDp = if (u < 0.45f) -2.8f * sin((u / 0.45f) * PI.toFloat()) else 3.2f * ((u - 0.45f) / 0.55f)
-                rotDeg = -84f * eased
-                facingRight = false
-                slipped = u > 0.35f
-                sparkAlpha = if (u > 0.4f) ((u - 0.4f) / 0.6f).coerceIn(0f, 1f) else 0f
-            }
-            progress < 0.63f -> {
-                val u = (progress - 0.52f) / 0.11f
-                xDp = -travelDp - 4f
-                yDp = 3.2f + sin(u * 4f * PI.toFloat()) * 0.35f
-                rotDeg = -84f + sin(u * 4f * PI.toFloat()) * 2.5f
-                facingRight = false
-                slipped = true
-                sparkAlpha = (1f - u * 0.85f).coerceIn(0f, 1f)
-            }
-            progress < 0.71f -> {
-                val u = (progress - 0.63f) / 0.08f
-                val eased = u * u * (3f - 2f * u)
-                xDp = -travelDp - 4f * (1f - eased)
-                // Spring back upright with a tiny recovery hop.
-                yDp = 3.2f * (1f - eased) - sin(u * PI.toFloat()) * 3.0f
-                rotDeg = -84f * (1f - eased)
-                facingRight = u > 0.5f
-                slipped = u < 0.4f
-                legStep = 0
-            }
-            else -> {
-                val u = (progress - 0.71f) / 0.29f
-                xDp = -travelDp * (1f - u)
-                val stepWave = sin(u * 9f * PI.toFloat())
-                yDp = -abs(stepWave) * 1.4f
-                legStep = if (stepWave >= 0f) 1 else 2
-                facingRight = true
-            }
-        }
-
         Canvas(
             modifier = Modifier
                 .size(width = 28.dp, height = 22.dp)
                 .graphicsLayer {
-                    translationX = xDp.dp.toPx()
-                    translationY = yDp.dp.toPx()
-                    rotationZ = rotDeg
-                    scaleX = if (facingRight) -1f else 1f
+                    val now = pose.value
+                    translationX = now.xDp.dp.toPx()
+                    translationY = now.yDp.dp.toPx()
+                    rotationZ = now.rotDeg
+                    scaleX = if (now.facingRight) -1f else 1f
                 },
         ) {
-            drawClawdPixels(legStep = legStep, slipped = slipped, sparkAlpha = sparkAlpha)
+            val now = pose.value
+            drawClawdPixels(legStep = now.legStep, slipped = now.slipped, sparkAlpha = now.sparkAlpha)
         }
     }
 }

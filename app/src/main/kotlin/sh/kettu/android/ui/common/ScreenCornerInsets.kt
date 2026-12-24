@@ -209,42 +209,6 @@ fun rememberBottomRowHorizontalPadding(
 }
 
 /**
- * Reads bottom rounded-corner safe metrics without subscribing composition to per-frame IME
- * animations. Prefer [bottomSafeInsetPadding], [bottomSafeWithImePadding], [rememberImeVisibleState],
- * and [rememberBottomRowHorizontalPadding] for layout-phase inset handling.
- */
-@Composable
-fun rememberBottomCornerMetrics(
-    minBottomWhenNoNavBar: Dp = 14.dp,
-    baseHorizontal: Dp = 18.dp,
-): BottomCornerSafeMetrics {
-    val density = LocalDensity.current
-    val cornerRadiusPx = rememberBottomCornerRadiusPx()
-    val navBottomPx = WindowInsets.navigationBars.getBottom(density)
-    val imeVisible by rememberImeVisibleState()
-    return remember(navBottomPx, imeVisible, cornerRadiusPx, minBottomWhenNoNavBar, baseHorizontal, density) {
-        with(density) {
-            val closed = computeBottomCornerSafeInsets(
-                navBottomDp = navBottomPx.toDp().value,
-                imeBottomDp = 0f,
-                bottomCornerRadiusDp = cornerRadiusPx.toDp().value,
-                minBottomWhenNoNavBarDp = minBottomWhenNoNavBar.value,
-                baseHorizontalDp = baseHorizontal.value,
-            )
-            if (imeVisible) {
-                BottomCornerSafeMetrics(
-                    bottomPadding = 0.dp,
-                    bottomRowHorizontalPadding = baseHorizontal,
-                    imeVisible = true,
-                )
-            } else {
-                closed
-            }
-        }
-    }
-}
-
-/**
  * Returns the bottom safe clearance (in dp) when the soft keyboard is closed
  * (`max(navigationBarsBottom, cornerFloor)`), without reading per-frame IME height.
  * Useful for computing `LazyColumn` bottom `contentPadding` beneath a floating glass tray.

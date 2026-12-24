@@ -137,6 +137,7 @@ import sh.kettu.android.ui.common.KettuSegmentedControl
 import sh.kettu.android.ui.common.KettuTag
 import sh.kettu.android.ui.common.LocalKettuHazeState
 import sh.kettu.android.ui.common.ModalBottomSheet
+import sh.kettu.android.ui.common.StarryGalaxyBackdrop
 import sh.kettu.android.ui.common.StarryGlassCard
 import sh.kettu.android.ui.common.StarryTokens
 import sh.kettu.android.ui.common.kettuGlass
@@ -267,13 +268,24 @@ private class NewSessionFormState(
     initialPendingExplicitAgentId: String?,
     initialDraft: String,
     initialPluginMentions: List<PluginMentionRef>,
-    /** The computer of the draft the page opened with, kept while it is offline too. */
-    val draftHostId: String?,
+    /** The computer of the draft or launcher pick the page opened with. */
+    initialKeptHostId: String?,
+    /** [initialNoProject] only means that no project was there yet, not that the user wants none. */
+    initialNoProjectByDefault: Boolean,
     initialComposeKind: ComposeKind = ComposeKind.Session,
 ) {
     var nowMs by mutableLongStateOf(System.currentTimeMillis())
     var selectedHostId by mutableStateOf(initialHostId)
+
+    /** The computer that stays selected while it is offline too, rather than giving way to another. */
+    var keptHostId by mutableStateOf(initialKeptHostId)
     var noProject by mutableStateOf(initialNoProject)
+
+    /**
+     * Set while [noProject] was not chosen by the user. The launcher keeps this form for as long as
+     * the app runs, so projects read later, as after a slow or failed first read, still get picked.
+     */
+    var noProjectByDefault by mutableStateOf(initialNoProjectByDefault)
     var projectNeedsChoice by mutableStateOf(false)
     var projectSwitchNote by mutableStateOf<String?>(null)
     var selectedProjectPath by mutableStateOf(initialProjectPath)
@@ -340,6 +352,7 @@ private class NewSessionFormState(
     fun selectProject(path: String?) {
         selectedProjectPath = path
         noProject = path == null
+        noProjectByDefault = false
         projectNeedsChoice = false
         projectSwitchNote = null
         if (path == null) worktree = WorktreeChoice()
@@ -441,6 +454,8 @@ private class NewSessionFormState(
         )
         selectedHostId = nextHost.id
         selectedProjectPath = resolved.projectPath
+        // Without a project before, the switch has none to look for, chosen or not.
+        noProjectByDefault = noProjectByDefault && resolved.noProject
         noProject = resolved.noProject
         projectNeedsChoice = resolved.projectNeedsChoice
         projectSwitchNote = resolved.projectSwitchNote
@@ -489,8 +504,13 @@ fun NewSessionScreen(
         drafts.open(savedDraftId.value, target).also { savedDraftId.value = it.draft.id }
     }
 
+    // Navigating away disposes the launcher, and a restart does too, so it opens where it was left.
+    val launcherPlace = if (embeddedLauncherMode) app.launcherPlace else null
+
     val form = remember(opened) {
         val draftPlace = opened.draft.place.takeIf { opened.restored }
+            // One unpaired or of another account is not listed. At a cold start none is yet.
+            ?: launcherPlace?.takeIf { place -> ui.hosts.isEmpty() || ui.hosts.any { it.id == place.hostId } }
         val preferred = draftPlace?.hostId ?: target.hostId ?: ui.hostFilter
         val resolvedHost = ui.hosts.firstOrNull { it.id == draftPlace?.hostId }
             ?: onlineHosts.firstOrNull { it.id == preferred }
@@ -507,9 +527,11 @@ fun NewSessionScreen(
             initProjects.isNotEmpty() -> initProjects.maxByOrNull { it.lastOpenedAt }?.path
             else -> null
         }
-        val initNoProj = (draftPlace?.noProject ?: target.noProject) || (initProjPath == null && initHostState?.loaded == true && initProjects.isEmpty())
+        val choseNoProj = draftPlace?.noProject ?: target.noProject
+        val initNoProj = choseNoProj || (initProjPath == null && initHostState?.loaded == true && initProjects.isEmpty())
         val initAgents = initHostState?.agents?.menuAgents().orEmpty()
         val explicitTargetAgent = target.agentId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: resolvedHost?.takeIf { embeddedLauncherMode }?.let { app.launcherAgent(it.id) }
         val initAgent = resolveNewSessionAgentId(
             usableAgents = initAgents,
             configuredDefaultAgentId = initHostState?.defaultAgentId,
@@ -527,7 +549,8 @@ fun NewSessionScreen(
             initialPendingExplicitAgentId = if (keepPendingExplicit) explicitTargetAgent else null,
             initialDraft = opened.draft.text,
             initialPluginMentions = opened.draft.pluginMentions,
-            draftHostId = draftPlace?.hostId,
+            initialKeptHostId = draftPlace?.hostId,
+            initialNoProjectByDefault = initNoProj && !choseNoProj,
             initialComposeKind = if (target.initialWorkflow && !embeddedLauncherMode) ComposeKind.Workflow else ComposeKind.Session,
         )
     }
@@ -540,7 +563,7 @@ fun NewSessionScreen(
     }
 
     val selectedHost = remember(form.selectedHostId, onlineHosts, ui.hosts) {
-        ui.hosts.firstOrNull { it.id == form.selectedHostId && it.id == form.draftHostId }
+        ui.hosts.firstOrNull { it.id == form.selectedHostId && it.id == form.keptHostId }
             ?: onlineHosts.firstOrNull { it.id == form.selectedHostId }
             ?: onlineHosts.firstOrNull()
             ?: ui.hosts.firstOrNull { it.id == form.selectedHostId }
@@ -568,15 +591,30 @@ fun NewSessionScreen(
     // Reconcile initial/removed project & agent selections
     LaunchedEffect(selectedHost?.id, selectedHostState?.loaded, selectedHostState?.projects) {
         val st = selectedHostState ?: return@LaunchedEffect
-        if (!st.loaded || form.projectNeedsChoice || form.noProject) return@LaunchedEffect
+        if (!st.loaded || form.projectNeedsChoice || (form.noProject && !form.noProjectByDefault)) return@LaunchedEffect
         val available = st.projects.filterNot { it.missing || it.archivedAt != null }
+        // The projects can be read after the page opened, so the launcher's pick is looked for here too.
+        val default = available.firstOrNull { it.path == launcherPlace?.projectPath && selectedHost.id == launcherPlace.hostId }
+            ?: available.maxByOrNull { it.lastOpenedAt }
+        if (form.noProject) {
+            if (available.isEmpty()) return@LaunchedEffect
+            form.noProject = false
+            form.noProjectByDefault = false
+        }
         val current = form.selectedProjectPath
         if (current == null) {
-            val first = available.maxByOrNull { it.lastOpenedAt }?.path
-            if (first != null) form.selectedProjectPath = first else form.noProject = true
+            if (default != null) {
+                form.selectedProjectPath = default.path
+            } else {
+                form.noProject = true
+                form.noProjectByDefault = true
+            }
         } else if (available.none { it.path == current }) {
-            form.selectedProjectPath = available.maxByOrNull { it.lastOpenedAt }?.path
-            if (form.selectedProjectPath == null) form.noProject = true
+            form.selectedProjectPath = default?.path
+            if (form.selectedProjectPath == null) {
+                form.noProject = true
+                form.noProjectByDefault = true
+            }
         }
     }
     LaunchedEffect(selectedHost?.id, isOnline, selectedHostState?.hostSettingsLoaded) {
@@ -595,6 +633,7 @@ fun NewSessionScreen(
     ) {
         if (form.submitting) return@LaunchedEffect
         val explicitTarget = form.pendingExplicitAgentId.takeIf { selectedHost?.id == form.initialHostId }
+            ?: selectedHost?.takeIf { embeddedLauncherMode }?.let { app.launcherAgent(it.id) }
         val reconciled = reconcileNewSessionAgent(
             currentAgentId = form.selectedAgentId,
             agentNeedsChoice = form.agentNeedsChoice,
@@ -644,7 +683,13 @@ fun NewSessionScreen(
     }
 
     // Prepared-session lifecycle
-    val preparedController = remember(scope) { NewSessionPreparedSessionController(scope) }
+    val preparedController = remember(scope) {
+        if (embeddedLauncherMode) {
+            NewSessionPreparedSessionController(scope, initialPicks = app::launcherOptions)
+        } else {
+            NewSessionPreparedSessionController(scope)
+        }
+    }
     val preparedState by preparedController.state.collectAsState()
     val startKey = newSessionStartKey(selectedHost?.id, effectiveAgentId, effectiveProjectPath)
     LaunchedEffect(selectedHost, effectiveAgentId, effectiveProjectPath, isOnline, selectedHostState?.connectionEpoch) {
@@ -726,7 +771,11 @@ fun NewSessionScreen(
     // Keep the draft with the place it is written for
     val draftText = form.draftFieldValue.text
     val draftPlace = selectedHost?.takeIf { form.selectedHostId == null || it.id == form.selectedHostId }?.let {
-        NewSessionPlace(hostId = it.id, projectPath = effectiveProjectPath, noProject = form.noProject)
+        NewSessionPlace(
+            hostId = it.id,
+            projectPath = effectiveProjectPath,
+            noProject = form.noProject && !form.noProjectByDefault,
+        )
     }
     val adding = attachmentsState.isBusy || attachmentsState.isNotEmpty
     LaunchedEffect(opened, draftText, form.pendingPluginMentions, draftPlace, adding) {
@@ -1063,12 +1112,17 @@ fun NewSessionScreen(
         }
     } else {
         CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(colors.app)
-                    .topSafeInsetPadding(),
+                    .background(colors.app),
             ) {
+                StarryGalaxyBackdrop(imageAlpha = 0.72f)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .topSafeInsetPadding(),
+                ) {
                 // Top bar: circular glass Close + centered Session | Workflow segmented control
                 Box(
                     modifier = Modifier
@@ -1171,6 +1225,7 @@ fun NewSessionScreen(
                             .onSizeChanged { form.bottomTrayHeightPx = it.height },
                     )
                 }
+                }
             }
         }
     }
@@ -1196,6 +1251,25 @@ fun NewSessionScreen(
         onPickImages = { attachmentPickers.pickImages() },
         onTakePhoto = { cameraPicker.capturePhoto() },
         onPickFiles = { attachmentPickers.pickFiles() },
+        onPlacePicked = { hostId ->
+            if (embeddedLauncherMode) {
+                form.keptHostId = hostId
+                app.rememberLauncherPlace(
+                    NewSessionPlace(
+                        hostId = hostId,
+                        projectPath = form.effectiveProjectPath,
+                        noProject = form.noProject && !form.noProjectByDefault,
+                    ),
+                )
+            }
+        },
+        onAgentPicked = { hostId ->
+            val agentId = form.effectiveAgentId
+            if (embeddedLauncherMode && agentId != null) app.rememberLauncherAgent(hostId, agentId)
+        },
+        onOptionPicked = { hostId, agentId ->
+            if (embeddedLauncherMode) app.rememberLauncherOptions(hostId, agentId, preparedController.chosenOptions)
+        },
         onNavigate = onNavigate,
     )
 }
@@ -1404,7 +1478,8 @@ private fun StarrySessionLauncherBody(
         )
     }
 
-    val isOnline = selectedHostState?.effectiveLinkVisual(form.nowMs) == HostLinkVisual.Online
+    val linkVisual = selectedHostState?.effectiveLinkVisual(form.nowMs)
+    val isOnline = linkVisual == HostLinkVisual.Online
     val dateLabel = remember(form.nowMs / 60_000L, KettuStrings.currentLocale) {
         val locale = if (KettuStrings.isChinese()) Locale.SIMPLIFIED_CHINESE else Locale.US
         val pattern = if (KettuStrings.isChinese()) "EEE · M月d日" else "EEE · MMM d"
@@ -1413,6 +1488,9 @@ private fun StarrySessionLauncherBody(
     val statusText = when {
         onlineHosts.isEmpty() || selectedHost == null || selectedHostState == null ->
             if (KettuStrings.isChinese()) "$dateLabel · 暂无在线电脑" else "$dateLabel · No computer online"
+        // Kept selected while it connects, as at launch.
+        linkVisual == HostLinkVisual.Connecting -> "$dateLabel · ${KettuStrings.t("Connecting…")}"
+        linkVisual == HostLinkVisual.Reconnecting -> "$dateLabel · ${KettuStrings.t("Reconnecting…")}"
         !isOnline ->
             if (KettuStrings.isChinese()) "$dateLabel · ${selectedHostState.name} 离线 · 点击重连" else "$dateLabel · ${selectedHostState.name} offline · Retry"
         noAgent ->
@@ -1738,7 +1816,8 @@ private fun StarrySessionLauncherBody(
                                 ) {
                                     when {
                                         waiting -> AttentionDot(size = 6.dp)
-                                        working -> DotMatrix(size = 9.dp, color = colors.fox, animated = true)
+                                        // Still: the glass over this list is blurred again for every frame of it.
+                                        working -> DotMatrix(size = 9.dp, color = colors.fox, animated = false)
                                         else -> Unit
                                     }
                                     Text(
@@ -2606,6 +2685,12 @@ private fun NewSessionModalSheets(
     onPickImages: () -> Unit,
     onTakePhoto: () -> Unit,
     onPickFiles: () -> Unit,
+    /** The user picked a computer, or a project on it, which [form] holds by now. */
+    onPlacePicked: (hostId: String) -> Unit,
+    /** The user picked an agent, which [form] holds by now. */
+    onAgentPicked: (hostId: String) -> Unit,
+    /** The user picked a model, a permission mode or another option, which [preparedController] holds by now. */
+    onOptionPicked: (hostId: String, agentId: String) -> Unit,
     onNavigate: (AppRoute) -> Unit,
 ) {
     val colors = Palette.colors
@@ -2625,6 +2710,9 @@ private fun NewSessionModalSheets(
                 onSelect = { next ->
                     val nextState = hostStates[next.id] ?: next.state.value
                     form.switchHost(next, selectedHost?.id, selectedHostState, nextState)
+                    onPlacePicked(next.id)
+                    // The agent came along, so it is the one to find here again.
+                    if (form.agentUserSelected) onAgentPicked(next.id)
                 },
                 onDismiss = dismissSheet,
             )
@@ -2638,7 +2726,10 @@ private fun NewSessionModalSheets(
                     projectNeedsChoice = form.projectNeedsChoice,
                     allowNoProject = form.composeKind == ComposeKind.Session,
                     canBrowseHost = isOnline,
-                    onSelect = { form.selectProject(it) },
+                    onSelect = {
+                        form.selectProject(it)
+                        onPlacePicked(selectedHost.id)
+                    },
                     onOpenFolder = { form.activeSheet = NewSessionSheetKind.FolderBrowser },
                     onImportSessions = {
                         val targetProj = form.effectiveProjectPath?.let { p ->
@@ -2666,6 +2757,7 @@ private fun NewSessionModalSheets(
                     onChoose = { pickedPath ->
                         val added = h.client.addProject(pickedPath)
                         form.selectProject(added.path)
+                        onPlacePicked(h.id)
                         scope.launch { h.refreshAll() }
                     },
                 )
@@ -2704,7 +2796,10 @@ private fun NewSessionModalSheets(
                     agentNeedsChoice = form.agentNeedsChoice,
                     roles = form.hostRoles,
                     activeRoleRef = form.activeRole?.ref,
-                    onSelectAgent = { form.selectAgent(it) },
+                    onSelectAgent = {
+                        form.selectAgent(it)
+                        onAgentPicked(selectedHost.id)
+                    },
                     onSelectRole = { form.selectRole(it, usableAgents) },
                     onSignIn = { status -> onNavigate(AppRoute.AgentDetail(selectedHost.id, status.id)) },
                     onOpenAgentDetail = { status -> onNavigate(AppRoute.AgentDetail(selectedHost.id, status.id)) },
@@ -2785,6 +2880,9 @@ private fun NewSessionModalSheets(
                                 optionId = modeOption.id,
                                 value = ConfigValue.Text(chosen),
                             )
+                            val hostId = selectedHost?.id
+                            val agentId = form.effectiveAgentId
+                            if (hostId != null && agentId != null) onOptionPicked(hostId, agentId)
                         }
                         if (choice == null) {
                             apply()
@@ -2855,6 +2953,7 @@ private fun NewSessionModalSheets(
                                         modelOpt.id,
                                         ConfigValue.Text(selection.modelId),
                                     )
+                                    onOptionPicked(selectedHost.id, aid)
                                 }
                                 if (!officialDisabled && (agentCfg.defaultSelection?.isProvider == true || agentCfg.bindings.isNotEmpty())) {
                                     selectedHost.rememberAgentModelSelection(
@@ -2872,13 +2971,18 @@ private fun NewSessionModalSheets(
                         if (opt?.category == ConfigOption.Category.MODE && choice != null) {
                             scope.pickMode(app.lock, choice, (opt.value as? ConfigValue.Text)?.value) {
                                 preparedController.pickOption(selectedHost, aid, optId, value)
+                                onOptionPicked(selectedHost.id, aid)
                             }
                         } else {
                             preparedController.pickOption(selectedHost, aid, optId, value)
+                            onOptionPicked(selectedHost.id, aid)
                         }
                     },
                     onSwitchAgent = { nextAgentId ->
-                        usableAgents.firstOrNull { it.id == nextAgentId }?.let { form.selectAgent(it) }
+                        usableAgents.firstOrNull { it.id == nextAgentId }?.let {
+                            form.selectAgent(it)
+                            onAgentPicked(selectedHost.id)
+                        }
                         dismissSheet()
                     },
                     onDismiss = dismissSheet,

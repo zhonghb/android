@@ -401,36 +401,6 @@ class KettuNotificationManager(
         post(hostId, sessionId, HostAttention.Kind.PERMISSION, builder.build())
     }
 
-    /**
-     * Posts a question notification with concise option-name buttons and an inline `RemoteInput`
-     * text reply action so the user can answer directly from the lock screen or shade without unlocking.
-     */
-    fun showQuestionNotification(
-        hostId: String,
-        hostName: String,
-        sessionId: String,
-        sessionTitle: String,
-        summary: String,
-        spec: QuestionNotificationSpec,
-        details: Boolean = true,
-        agentName: String? = null,
-    ) {
-        showApprovalNotification(
-            hostId = hostId,
-            hostName = hostName,
-            sessionId = sessionId,
-            sessionTitle = sessionTitle,
-            summary = summary,
-            allowOnce = null,
-            details = details,
-            requireBiometricForAllow = false,
-            isDestructive = false,
-            denyRequestId = spec.requestId,
-            agentName = agentName,
-            questionSpec = spec,
-        )
-    }
-
     private fun applyQuestionActions(
         builder: NotificationCompat.Builder,
         hostId: String,

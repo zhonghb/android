@@ -739,66 +739,6 @@ class OkHttpRelaySocket(
 }
 
 /**
- * 基于 WebSocket（支持 SPKI Pin）的 [Transport] 实现：
- * 将二进制 WebSocket 帧直接映射为 Noise 消息，文本控制帧交给可选回调处理。
- */
-class WebSocketTransport(
-    private val socket: RelaySocket,
-    private val onText: (String) -> Unit = {},
-) : Transport {
-    override fun send(message: ByteArray) {
-        if (message.size > MAX_NOISE_MESSAGE) {
-            throw TransportException(TransportException.Reason.TOO_LONG, "Noise 消息超过 65535 字节")
-        }
-        socket.send(RelaySocketMessage.Data(message))
-    }
-
-    override suspend fun receive(): ByteArray {
-        while (true) {
-            val msg = try {
-                socket.receive()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                throw TransportException(TransportException.Reason.CLOSED, "WebSocket 已关闭", e)
-            }
-            when (msg) {
-                is RelaySocketMessage.Text -> onText(msg.text)
-                is RelaySocketMessage.Data -> {
-                    if (msg.data.size > MAX_NOISE_MESSAGE) {
-                        socket.close()
-                        throw TransportException(TransportException.Reason.TOO_LONG, "收到超长二进制帧")
-                    }
-                    return msg.data
-                }
-            }
-        }
-    }
-
-    override fun close() {
-        socket.close()
-    }
-
-    override suspend fun drained(below: Int) {
-        socket.drained(below)
-    }
-
-    companion object {
-        /** 打开到指定 URL 的 WebSocket 并返回 [WebSocketTransport]，可选开启 [pin] SPKI 证书校验。 */
-        suspend fun connect(
-            url: String,
-            pin: String? = null,
-            baseClient: OkHttpClient = OkHttpRelaySocket.defaultOkHttpClient,
-            onText: (String) -> Unit = {},
-        ): WebSocketTransport {
-            val socket = OkHttpRelaySocket(url = url, pin = pin, baseClient = baseClient)
-            socket.open()
-            return WebSocketTransport(socket, onText)
-        }
-    }
-}
-
-/**
  * 进程内双向内存传输，用于单元测试模拟直连与中继链路（含背压 pause/resume 支持）。
  */
 class MemoryTransport private constructor() : Transport {

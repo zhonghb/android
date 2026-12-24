@@ -6,11 +6,6 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
-import sh.kettu.kit.core.str
 
 // ============================================================================
 // Git 仓库状态、提交、Pull Request 与差异模型（1:1 对照 GitTypes.swift / LineDiff.swift）
@@ -400,45 +395,6 @@ data class FileDiff(
     val tooLarge: Boolean = false,
 )
 
-/** 主机推送的 Git 异步事件（`git.changed` 与 `git.pr`）。 */
-sealed class GitEvent {
-    abstract val projectPath: String
-
-    data class Changed(val status: GitStatus) : GitEvent() {
-        override val projectPath: String get() = status.projectPath
-    }
-
-    data class PullRequestUpdated(
-        override val projectPath: String,
-        val pr: PullRequest?,
-    ) : GitEvent()
-
-    companion object {
-        fun fromJson(json: JsonElement?): GitEvent? {
-            val obj = json as? JsonObject ?: return null
-            return when (obj.str("type")) {
-                "git.changed" -> {
-                    val statusEl = obj["status"] ?: return null
-                    val status = runCatching { ModelJson.decodeFromJsonElement<GitStatus>(statusEl) }.getOrNull()
-                        ?: return null
-                    Changed(status)
-                }
-                "git.pr" -> {
-                    val projectPath = obj.str("projectPath") ?: return null
-                    val prEl = obj["pr"]
-                    val pr = if (prEl == null || prEl is JsonNull) {
-                        null
-                    } else {
-                        runCatching { ModelJson.decodeFromJsonElement<PullRequest>(prEl) }.getOrNull() ?: return null
-                    }
-                    PullRequestUpdated(projectPath, pr)
-                }
-                else -> null
-            }
-        }
-    }
-}
-
 // ============================================================================
 // 逐行文本拆分、行级 Diff 计算与 Unified Diff 解析（对照 LineDiff.swift）
 // ============================================================================
@@ -531,77 +487,6 @@ data class LineDiff(
                 insertions = inserted.size,
                 deletions = removed.size,
             )
-        }
-
-        /** 解析标准 Git Unified Diff 文本（含 `@@ -a,b +c,d @@` 块头与 `+`/`-`/` ` 前缀行）。 */
-        fun parseUnified(unifiedDiff: String): LineDiff {
-            val rawLines = TextLines.split(unifiedDiff)
-            val lines = ArrayList<DiffLine>()
-            val hunks = ArrayList<Hunk>()
-            var insertions = 0
-            var deletions = 0
-
-            var inHunk = false
-            var hunkStartIdx = 0
-            var hunkOldStart = 0
-            var hunkOldCount = 0
-            var hunkNewStart = 0
-            var hunkNewCount = 0
-            var oldLine = 0
-            var newLine = 0
-
-            fun flushHunk() {
-                if (!inHunk) return
-                hunks.add(
-                    Hunk(
-                        start = hunkStartIdx,
-                        endExclusive = lines.size,
-                        oldStart = hunkOldStart,
-                        oldCount = hunkOldCount,
-                        newStart = hunkNewStart,
-                        newCount = hunkNewCount,
-                    ),
-                )
-                inHunk = false
-            }
-
-            for (raw in rawLines) {
-                val match = HUNK_HEADER_REGEX.matchEntire(raw)
-                if (match != null) {
-                    flushHunk()
-                    hunkStartIdx = lines.size
-                    hunkOldStart = match.groupValues[1].toInt()
-                    hunkOldCount = match.groupValues[2].takeIf { it.isNotEmpty() }?.toInt() ?: 1
-                    hunkNewStart = match.groupValues[3].toInt()
-                    hunkNewCount = match.groupValues[4].takeIf { it.isNotEmpty() }?.toInt() ?: 1
-                    oldLine = hunkOldStart
-                    newLine = hunkNewStart
-                    inHunk = true
-                    continue
-                }
-                if (!inHunk) continue
-                when {
-                    raw.startsWith("+") -> {
-                        lines.add(DiffLine(DiffLine.Kind.ADDED, raw.substring(1), oldNumber = null, newNumber = newLine++))
-                        insertions++
-                    }
-                    raw.startsWith("-") -> {
-                        lines.add(DiffLine(DiffLine.Kind.REMOVED, raw.substring(1), oldNumber = oldLine++, newNumber = null))
-                        deletions++
-                    }
-                    raw.startsWith(" ") -> {
-                        lines.add(DiffLine(DiffLine.Kind.CONTEXT, raw.substring(1), oldNumber = oldLine++, newNumber = newLine++))
-                    }
-                    raw.startsWith("\\") -> {
-                        // 忽略 `\ No newline at end of file` 元信息行
-                    }
-                    raw.isEmpty() -> {
-                        lines.add(DiffLine(DiffLine.Kind.CONTEXT, "", oldNumber = oldLine++, newNumber = newLine++))
-                    }
-                }
-            }
-            flushHunk()
-            return LineDiff(lines = lines, hunks = hunks, insertions = insertions, deletions = deletions)
         }
 
         private fun lcsDiff(oldLines: List<String>, newLines: List<String>): Pair<Set<Int>, Set<Int>> {

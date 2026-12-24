@@ -407,10 +407,6 @@ data class HostUiState(
     fun agentName(agentId: String?): String =
         agents.firstOrNull { it.id == agentId }?.name ?: KettuStrings.t("the agent")
 
-    /** Agents eligible to power a Bot (requires MCP-over-HTTP support when declared). */
-    val botAgentChoices: List<AgentStatus>
-        get() = agents.filter { it.capabilities?.mcpHttp != false }
-
     /** Looks up a Bot by id. */
     fun bot(botId: String): BotView? = bots.firstOrNull { it.id == botId }
 
@@ -602,10 +598,6 @@ data class HostUiState(
     val pendingUpdateAction: HostUpdateTracker.PendingAction?
         get() = updateTracker.pendingAction
 
-    /** 重启安装更新期间的跨断连会话。 */
-    val updateRestartSession: HostUpdateTracker.RestartSession?
-        get() = updateTracker.restartSession
-
     /** 重启重连后确认版本号升级的一次性完成提示。 */
     val completedUpdate: HostUpdateTracker.CompletedUpdate?
         get() = updateTracker.completedUpdate
@@ -722,10 +714,6 @@ data class HostUiState(
         get() = sessions.count {
             it.status.isRunning && it.permissionCount == 0 && it.prepared == null && !isSessionArchived(it.id)
         }
-
-    /** 当前是否正在经由直连接入。 */
-    val isDirectReach: Boolean
-        get() = reach is HostReach.Direct
 
     /**
      * Formats the detailed host connection subtitle using the active UI locale and verified signed
@@ -2891,9 +2879,6 @@ class HostModel(
         botComposers.remove(key)?.dispose() ?: saveDraft(key, SessionDraft())
     }
 
-    /** 已缓存的会话模型数量（仅供测试断言淘汰上限）。 */
-    internal fun cachedSessionModelCount(): Int = sessionModels.size
-
     /** 清理已过期或超出上限的离屏会话模型，并释放多余离屏会话的线程内存以抑制长时间使用后的堆增长。 */
     internal fun trimOldSessionModels() {
         val now = nowMs()
@@ -3039,10 +3024,6 @@ class HostModel(
         job.start()
         return result
     }
-
-    /** Convenience suspending wrapper around [watchGitStatusAsync]. */
-    suspend fun watchGitStatus(projectPath: String, watcher: String? = null): GitStatus =
-        watchGitStatusAsync(projectPath, watcher).await().getOrThrow()
 
     /**
      * Releases a host-side Git watcher (`git.unwatch`) on this host's long-lived [scope] so
@@ -3313,15 +3294,6 @@ class HostModel(
         }
     }
 
-    fun markTaskUnread(taskId: String, unread: Boolean) {
-        scope.launch {
-            runCatching {
-                client.rpcUpdateTask(taskId = taskId, unread = unread)
-                refreshAll()
-            }.onFailure { reportActionError(it.message) }
-        }
-    }
-
     /** Optimistically reorders a project in desktop sidebar order via `projects.move`. */
     fun moveProject(path: String, before: String?) {
         if (!hostCache.moveProject(path, before)) return
@@ -3404,11 +3376,6 @@ class HostModel(
         updateAdminRefreshJob = scope.launch {
             refreshUpdateAdminState()
         }
-    }
-
-    /** Updates the cached host `cloud.enabled` flag in [HostUiState]. */
-    fun applyCloudEnabled(enabled: Boolean) {
-        _state.update { cur -> if (cur.cloudEnabled == enabled) cur else cur.copy(cloudEnabled = enabled) }
     }
 
     /** Updates cached host settings (`cloud.enabled`, `general.defaultAgent`, `disabledAgents`) in [HostUiState]. */

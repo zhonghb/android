@@ -115,17 +115,6 @@ internal fun listingRedesignPill(listing: MineListing): Pair<String, String> {
     return KettuStrings.t("Draft") to "muted"
 }
 
-/** Preserved status badge helper for unit tests and compatibility. */
-internal fun listingStatusBadge(listing: MineListing): Pair<String, String> = when {
-    listing.takenDown != null -> KettuStrings.t("Taken down") to "danger"
-    listing.versions.any { it.status == VersionStatus.REFUSED } -> KettuStrings.t("Not approved") to "danger"
-    listing.versions.any { it.status == VersionStatus.HELD } && listing.current == null ->
-        KettuStrings.t("In review") to "warn"
-    listing.visibility == ListingVisibility.ONLY_ME -> KettuStrings.t("Only me") to "muted"
-    listing.current != null -> KettuStrings.t("Published") to "ok"
-    else -> KettuStrings.t("Draft") to "muted"
-}
-
 /** Formats a prefilled prompt for "Fix in a session" on a rejected version. */
 internal fun buildFixInSessionPrompt(
     listing: MineListing,

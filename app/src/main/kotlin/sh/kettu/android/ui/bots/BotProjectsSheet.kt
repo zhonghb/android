@@ -67,7 +67,7 @@ import sh.kettu.kit.model.BotChanges
 import sh.kettu.kit.model.BotTargetRef
 import sh.kettu.kit.model.BotView
 
-/** Persistence mode for [BotProjectsSheet]: live RPC update for an existing Bot, or draft callback for [BotEditorSheet]. */
+/** Persistence mode for [BotProjectsSheet]: live RPC update for an existing Bot, or draft callback for a new one. */
 internal sealed interface BotProjectsSheetMode {
     data class Live(
         val bot: BotView,

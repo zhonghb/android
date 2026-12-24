@@ -118,6 +118,7 @@ import sh.kettu.android.ui.common.AttentionDot
 import sh.kettu.android.ui.common.ConnectionStatusDot
 import sh.kettu.android.ui.common.DotMatrix
 import sh.kettu.android.ui.common.DropdownMenu
+import sh.kettu.android.ui.common.DeepSpaceAmbientBackdrop
 import sh.kettu.android.ui.common.HostLinkVisual
 import sh.kettu.android.ui.common.KettuButton
 import sh.kettu.android.ui.common.KettuButtonStyle
@@ -718,6 +719,7 @@ fun HomeScreen(
             .then(if (transparentBackground) Modifier else Modifier.background(colors.app)),
     ) {
         if (!transparentBackground) {
+            DeepSpaceAmbientBackdrop()
             ThemeBackgroundLayer(region = KettuThemeBackgroundRegion.WINDOW)
         }
         LazyColumn(

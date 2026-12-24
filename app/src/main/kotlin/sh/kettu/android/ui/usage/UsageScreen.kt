@@ -90,6 +90,7 @@ import sh.kettu.android.theme.Palette
 import sh.kettu.android.theme.tabular
 import sh.kettu.android.ui.common.ConcentricLimitRings
 import sh.kettu.android.ui.common.ConnectionStatusDot
+import sh.kettu.android.ui.common.DeepSpaceAmbientBackdrop
 import sh.kettu.android.ui.common.DotMatrix
 import sh.kettu.android.ui.common.KettuButton
 import sh.kettu.android.ui.common.KettuButtonStyle
@@ -145,8 +146,6 @@ import sh.kettu.kit.model.hasMultiWindowModelGroups
 import sh.kettu.kit.model.hasTimedBasePool
 import sh.kettu.kit.model.isStale
 import sh.kettu.kit.model.listedAgents
-import sh.kettu.kit.model.planName
-import sh.kettu.kit.model.resetsSoon
 import sh.kettu.kit.model.summarizePlanLimitSources
 import sh.kettu.kit.model.tightest
 import sh.kettu.kit.model.total
@@ -602,10 +601,15 @@ fun UsageTabScreen(
         }
     }
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.app),
+    ) {
+    DeepSpaceAmbientBackdrop()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.app)
             .then(if (onBack != null) Modifier.topSafeInsetPadding() else Modifier),
     ) {
         if (!isPrimaryPhoneTab) {
@@ -992,6 +996,7 @@ fun UsageTabScreen(
                 }
             }
         }
+    }
     }
 
     // Time range sheet (Yesterday, This week, Last week, This month, Last month, This year + custom calendar)
@@ -4669,8 +4674,6 @@ internal fun formatCompactNumber(n: Double): String {
         else -> "$sign${absVal.roundToLong()}"
     }
 }
-
-internal fun formatInteger(n: Int): String = "%,d".format(Locale.US, n)
 
 internal fun formatLongInteger(n: Long): String = "%,d".format(Locale.US, n)
 

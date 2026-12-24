@@ -256,9 +256,6 @@ object P2PValidation {
         return "stun:$trimmed"
     }
 
-    /** True when [url] is a valid STUN server entry (`host:port` or `stun:` / `stuns:`). Strictly rejects TURN. */
-    fun isStunUrl(url: String): Boolean = normalizeStunUrl(url) != null
-
     /** Validates a bare `host:port` or `[ipv6]:port` entry as signed in `RegionList.stun`. */
     fun isBareStunHostPort(value: String): Boolean {
         val match = BARE_STUN_REGEX.matchEntire(value) ?: return false

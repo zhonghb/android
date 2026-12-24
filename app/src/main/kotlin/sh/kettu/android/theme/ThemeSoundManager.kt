@@ -2,7 +2,6 @@ package sh.kettu.android.theme
 
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import androidx.core.content.FileProvider
@@ -65,9 +64,6 @@ class ThemeSoundManager(
         }
     }
 
-    /** Returns the cached local sound file for [scenario], or null when default sound applies. */
-    fun soundFileFor(scenario: KettuNotificationSoundScenario): File? = activeFiles[scenario]?.takeIf { it.isFile }
-
     /**
      * Returns a `FileProvider` content URI and stable version tag for [scenario] suitable for
      * Android notification channels, or null when the system default sound should be used.
@@ -85,49 +81,6 @@ class ThemeSoundManager(
         }.getOrNull() ?: return null
         val tag = staged.nameWithoutExtension
         return uri to tag
-    }
-
-    /**
-     * Plays the active theme sound for [scenario] in the foreground.
-     * Returns true when playback started cleanly; false signals the caller to use default behavior.
-     */
-    fun playForegroundSound(scenario: KettuNotificationSoundScenario): Boolean {
-        val file = soundFileFor(scenario) ?: return false
-        return synchronized(lock) {
-            stopPlayerLocked()
-            runCatching {
-                val player = MediaPlayer().apply {
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build(),
-                    )
-                    setDataSource(file.absolutePath)
-                    prepare()
-                }
-                if (player.duration <= 0 || player.duration > MAX_DURATION_MS) {
-                    player.release()
-                    return@runCatching false
-                }
-                player.setOnCompletionListener { mp ->
-                    synchronized(lock) {
-                        if (mediaPlayer === mp) mediaPlayer = null
-                    }
-                    runCatching { mp.release() }
-                }
-                player.setOnErrorListener { mp, _, _ ->
-                    synchronized(lock) {
-                        if (mediaPlayer === mp) mediaPlayer = null
-                    }
-                    runCatching { mp.release() }
-                    true
-                }
-                mediaPlayer = player
-                player.start()
-                true
-            }.getOrDefault(false)
-        }
     }
 
     private fun stopPlayerLocked() {

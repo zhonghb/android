@@ -14,7 +14,6 @@ import sh.kettu.kit.core.bytes
 import sh.kettu.kit.core.bytesVal
 import sh.kettu.kit.core.int
 import sh.kettu.kit.core.str
-import sh.kettu.kit.model.ArtifactConsent
 import sh.kettu.kit.model.ArtifactContent
 import sh.kettu.kit.model.ArtifactExportFiles
 import sh.kettu.kit.model.ArtifactSummary
@@ -187,15 +186,6 @@ suspend fun HostClient.exportArtifact(id: String, version: Int, format: String):
 // 页面权限与运行时 Frame 桥接
 // ----------------------------------------------------------------------------
 
-suspend fun HostClient.artifactConsents(): List<ArtifactConsent> {
-    val list = channel.request("artifacts.consents") as? JsonArray ?: return emptyList()
-    return list.mapNotNull { runCatching { ModelJson.decodeFromJsonElement<ArtifactConsent>(it) }.getOrNull() }
-}
-
-suspend fun HostClient.revokeConsent(artifactId: String) {
-    send("artifacts.revokeConsent", buildJsonObject { put("id", artifactId) })
-}
-
 suspend fun HostClient.openFrame(artifactId: String): String {
     val result = channel.request("artifacts.openFrame", buildJsonObject { put("id", artifactId) }) as? JsonObject
     return result?.str("path") ?: throw HostRpcException("invalid", "主机未能打开 Artifact 运行帧")
@@ -302,8 +292,6 @@ suspend fun HostClient.unpublish(id: String): SharingStatus =
 
 suspend fun HostClient.setAutoPublish(enabled: Boolean): SharingStatus =
     sharingAction("sharing.setAuto", buildJsonObject { put("enabled", enabled) })
-
-suspend fun HostClient.refreshSharing(): SharingStatus = call("sharing.refresh")
 
 suspend fun HostClient.connectCloudflare(token: String, accountId: String? = null): CloudflareConnection {
     val result = channel.request("sharing.connect", buildJsonObject {

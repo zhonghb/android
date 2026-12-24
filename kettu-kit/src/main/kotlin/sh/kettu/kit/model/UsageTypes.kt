@@ -436,13 +436,6 @@ val PlanLimit.level: PlanLimitLevel
         }
     }
 
-/** 重置时间是否落在 24 小时之内（适合显示剩余倒计时）。 */
-fun PlanLimit.resetsSoon(now: Double): Boolean {
-    val reset = resetsAt ?: return false
-    val left = reset - now
-    return left > 0.0 && left < 86_400_000.0
-}
-
 /** 重置时间是否已过（窗口已重新开始）。 */
 fun PlanLimit.isStale(now: Double): Boolean = resetsAt?.let { it <= now } ?: false
 
@@ -1102,14 +1095,6 @@ val AgentAccount.planTier: String?
         return joinPlanAndTier(plan, tier)
     }
 
-/** 完整订阅套餐名（品牌 + 等级，如 `"Claude Max"`、`"ChatGPT Pro"`）。 */
-val AgentAccount.planName: String?
-    get() {
-        val tierName = planTier ?: return null
-        val brand = label.trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotEmpty() } ?: return null
-        return "$brand $tierName"
-    }
-
 internal fun joinPlanAndTier(plan: String, tier: String?): String {
     val extra = tier?.trim()
     val names = mapOf("5x" to "Max", "10x" to "Ultra", "20x" to "Ultra")
@@ -1126,10 +1111,6 @@ internal fun joinPlanAndTier(plan: String, tier: String?): String {
     }
     return "$plan $extra"
 }
-
-/** 返回在用量页面需要展示的 Agent（有限额窗口或有过用量的 Agent）。 */
-fun List<AgentStatus>.planAgents(used: List<String>): List<AgentStatus> =
-    filter { it.limits.isNotEmpty() || it.id in used }
 
 /** 跨多台主机按账号归并最新的完整限额读数（整组替换，避免新旧窗口混用）。 */
 class PlanReadings(hosts: List<Pair<String, List<AgentStatus>>>) {
@@ -1893,12 +1874,6 @@ class UsageCalendar(
             at = next
         }
         return zones
-    }
-
-    /** 返回单日区间内截至 `now` 已开始的小时范围。 */
-    fun hoursSoFar(starts: List<Double>, now: Double): DayRange {
-        val end = starts.drop(1).firstOrNull { it > now } ?: starts.last()
-        return DayRange(from = starts.first(), to = end)
     }
 
     /** 计算区间内的最长连续活跃天数及截至今天（含昨日延续）的当前连胜天数。 */

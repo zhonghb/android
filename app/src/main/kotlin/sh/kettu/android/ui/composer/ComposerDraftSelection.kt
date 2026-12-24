@@ -44,12 +44,6 @@ internal fun programmaticDraftValue(
 }
 
 /**
- * 构造点选斜杠命令 / Skill 候选后的完整补全文本（包含前导 `/` 与尾随空格）。
- */
-internal fun slashCommandDraftText(commandName: String): String =
-    "/${commandName.removePrefix("/")} "
-
-/**
  * 判断位于 [at] 的 `/` 是否处于斜杠触发词边界：
  * - 位于文本开头、空白字符之后，或非 ASCII 字符（如中文正文）之后返回 true；
  * - 紧跟在 ASCII 字母/数字/符号之后（例如 `src/main`、`https://`）返回 false，避免误触发候选。

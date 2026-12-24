@@ -209,12 +209,6 @@ suspend fun HostClient.issue(url: String): IssueLookup =
 suspend fun HostClient.avatarUrl(login: String): String? =
     callNullable("git.avatarUrl", buildJsonObject { put("login", login) })
 
-suspend fun HostClient.watchReferences(urls: List<String>) {
-    send("git.watchReferences", buildJsonObject {
-        put("urls", JsonArray(urls.map { JsonPrimitive(it) }))
-    })
-}
-
 suspend fun HostClient.gitTools(): GitTools = call("git.tools")
 
 suspend fun HostClient.currentPullRequest(projectPath: String): PullRequest? =
@@ -490,13 +484,6 @@ suspend fun HostClient.renameFile(projectPath: String, from: String, to: String)
         put("to", to)
     })
 }
-
-suspend fun HostClient.copyFiles(projectPath: String, paths: List<String>, folder: String): List<String> =
-    call("files.copy", buildJsonObject {
-        put("projectPath", projectPath)
-        put("paths", JsonArray(paths.map { JsonPrimitive(it) }))
-        put("folder", folder)
-    })
 
 suspend fun HostClient.deleteFiles(
     projectPath: String,

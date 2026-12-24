@@ -765,26 +765,7 @@ object WidgetSnapshotStore {
         }
     }
 
-    suspend fun savePlan(context: Context, snapshot: WidgetPlanSnapshot) {
-        runCatching { writePlanFile(planFile(context), snapshot) }
-        runCatching { PlanLimitsWidgetReceiver().updateInstances(context) }
-        runCatching { OverviewWidgetReceiver().updateInstances(context) }
-    }
-
     fun readPlan(context: Context): WidgetPlanSnapshot = readPlanFile(planFile(context))
-
-    suspend fun saveSessions(context: Context, snapshot: WidgetSessionsSnapshot) {
-        runCatching { writeAtomicText(sessionsFile(context), json.encodeToString(snapshot)) }
-        runCatching { SessionsWidgetReceiver().updateInstances(context) }
-        runCatching { OverviewWidgetReceiver().updateInstances(context) }
-        runCatching {
-            AppShortcutsController.sync(
-                context = context,
-                waitingCount = snapshot.waitingCount,
-                hasPairedHosts = snapshot.hasPairedHosts,
-            )
-        }
-    }
 
     fun readSessions(context: Context): WidgetSessionsSnapshot {
         return runCatching {

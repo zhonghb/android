@@ -92,6 +92,7 @@ import sh.kettu.android.ui.common.ConnectionStatusDot
 import sh.kettu.android.ui.common.DotMatrix
 import sh.kettu.android.ui.common.HostLinkVisual
 import sh.kettu.android.ui.common.KettuButton
+import sh.kettu.android.ui.common.DeepSpaceAmbientBackdrop
 import sh.kettu.android.ui.common.LazyListKeyUtils
 import sh.kettu.android.ui.common.KettuButtonStyle
 import sh.kettu.android.ui.common.KettuCard
@@ -712,10 +713,14 @@ fun RoutinesTabScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.app),
+    ) {
+    DeepSpaceAmbientBackdrop()
+    Column(
+        modifier = Modifier.fillMaxSize(),
     ) {
         if (onBack != null || !showingList) {
             if (onBack == null && topBarOverlayPad > 0.dp && !showingEmpty) {
@@ -1001,6 +1006,7 @@ fun RoutinesTabScreen(
                 }
             }
         }
+    }
     }
 
     // 长按操作菜单 Sheet（支持 Run now、开启/关闭、复制、删除）

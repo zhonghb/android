@@ -607,12 +607,6 @@ data class HostSettingsPatch(
     fun foundProgram(harnessId: String): HostSettingsPatch =
         setting("agents", buildJsonObject { put(harnessId, buildJsonObject { put("binaryPath", JsonNull) }) })
 
-    fun addAgents(harnessIds: List<String>): HostSettingsPatch =
-        setting(
-            "agents",
-            JsonObject(harnessIds.associateWith { buildJsonObject { put("enabled", true) } }),
-        )
-
     fun reinstall(harnessId: String): HostSettingsPatch =
         setting("agents", buildJsonObject { put(harnessId, buildJsonObject { put("uninstalled", false) }) })
 
@@ -2556,10 +2550,6 @@ data class MemoryEntry(
     val readOnly: Boolean? = null,
     val externalUrl: String? = null,
 ) {
-    /** 创建后是否被再次编辑过（间隔超过 1 分钟）。 */
-    val changedSinceWritten: Boolean
-        get() = updatedAt - (if (createdAt > 0.0) createdAt else updatedAt) > 60_000.0
-
     val isReadOnly: Boolean get() = readOnly == true
 }
 

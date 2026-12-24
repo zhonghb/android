@@ -1528,7 +1528,7 @@ private fun RowScope.PhoneDockTabItem(
 }
 
 // ============================================================================
-// Tablet adaptive 3-column shell (W1 TabletAdaptiveShell + W3 SessionWorkbenchPane)
+// Tablet adaptive 3-column shell (W1 TabletAdaptiveShell)
 // ============================================================================
 
 @OptIn(ExperimentalMaterial3Api::class)

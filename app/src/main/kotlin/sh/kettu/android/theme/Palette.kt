@@ -5,8 +5,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import sh.kettu.kit.model.KettuResolvedRadii
-import sh.kettu.kit.model.KettuThemeConstants
-import sh.kettu.kit.model.KettuThemeVariant
 import sh.kettu.kit.model.ProjectIconColor
 import sh.kettu.kit.model.ThemeColorRGBA
 import sh.kettu.kit.terminal.TerminalEmulator
@@ -456,22 +454,6 @@ fun ThemeColorRGBA.toComposeColor(): Color = Color(
     alpha = clampedA.toFloat(),
 )
 
-/** Parses a resolved theme token map (`token -> CSS color or safe gradient`) into typed RGBA values. */
-fun parseThemeColorOverrides(raw: Map<String, String>): Map<String, ThemeColorRGBA> {
-    if (raw.isEmpty()) return emptyMap()
-    val out = LinkedHashMap<String, ThemeColorRGBA>(raw.size)
-    for ((token, css) in raw) {
-        if (token !in KettuThemeConstants.knownColorTokens) continue
-        val parsed = if (token in KettuThemeConstants.backgroundColorTokens) {
-            ThemeColorRGBA.parseOrGradientFallback(css)
-        } else {
-            ThemeColorRGBA.parse(css)
-        }
-        if (parsed != null) out[token] = parsed
-    }
-    return out
-}
-
 /**
  * Applies desktop/iOS CSS theme token overrides onto this [KettuColors] palette.
  * Returns `this` unchanged when [overrides] is empty so built-in Kettu light/dark defaults
@@ -616,10 +598,6 @@ fun KettuColors.withThemeOverrides(overrides: Map<String, ThemeColorRGBA>): Kett
         usageRed = pick("usage-red") ?: usageRed,
     )
 }
-
-/** Resolves a [KettuThemeVariant] (including fallback inheritance) onto this [KettuColors]. */
-fun KettuColors.withThemeVariant(variant: KettuThemeVariant): KettuColors =
-    withThemeOverrides(parseThemeColorOverrides(variant.resolvedColors()))
 
 /** Convenient accessor for the active semantic palette and corner radii. */
 object Palette {

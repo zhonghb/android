@@ -309,11 +309,6 @@ internal fun openAppNotificationSettings(context: Context) {
     }
 }
 
-/** 打开 Android 16+ 实时更新 / ColorOS 流体云系统授权页，不支持或跳转失败时安全兜底至通知设置。 */
-internal fun openPromotedNotificationSettings(context: Context) {
-    OemLiveUpdates.openFluidCloudSettings(context)
-}
-
 /** Localized display names for all selectable app icons. */
 internal fun KettuAppIcon.localizedLabel(): String = if (KettuStrings.isChinese()) {
     when (this) {
@@ -4733,26 +4728,6 @@ private fun TextSizePreviewBubble(step: TextSizeStep) {
 // ============================================================================
 // Sub-screen 5: AppIcon (Classic & Origami brand icon grids — all 15 icons)
 // ============================================================================
-
-/** Exported metadata descriptor for all 15 selectable Classic + Origami launcher icons. */
-data class AppIconCatalogEntry(
-    val icon: KettuAppIcon,
-    val group: Group,
-    val aliasClassName: String,
-) {
-    enum class Group { Classic, Origami }
-}
-
-/** Exported catalog exposing all 15 app icons (6 Classic + 9 Origami) matching hi-fi & iOS PR #222. */
-object KettuAppIconCatalog {
-    val classic: List<AppIconCatalogEntry> = KettuAppIcon.classicEntries.map {
-        AppIconCatalogEntry(icon = it, group = AppIconCatalogEntry.Group.Classic, aliasClassName = it.aliasName)
-    }
-    val origami: List<AppIconCatalogEntry> = KettuAppIcon.origamiEntries.map {
-        AppIconCatalogEntry(icon = it, group = AppIconCatalogEntry.Group.Origami, aliasClassName = it.aliasName)
-    }
-    val all: List<AppIconCatalogEntry> = classic + origami
-}
 
 @Composable
 private fun AppIconSettingsSubScreen(

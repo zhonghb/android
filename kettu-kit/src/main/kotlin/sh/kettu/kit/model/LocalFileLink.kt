@@ -350,23 +350,6 @@ object LocalFileLink {
     )?.relativePath
 
     /**
-     * Resolves a local path into a normalized project-relative path with `/`, or returns `null`
-     * when it points outside [projectPath] or traverses above the project root.
-     */
-    fun resolveProjectRelativePath(
-        raw: String,
-        projectPath: String?,
-        relativeToFile: String? = null,
-    ): String? {
-        if (projectPath.isNullOrBlank()) return null
-        return resolveProjectPath(
-            raw = raw,
-            projectRoots = listOf(projectPath),
-            relativeToFile = relativeToFile,
-        )?.relativePath
-    }
-
-    /**
      * Resolves a local link target against one or more candidate [projectRoots] (primary working
      * folder first), returning the matched root and normalized `/`-separated relative path, or
      * `null` when outside all roots, traversing above a root, or invalid.

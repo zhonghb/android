@@ -1491,10 +1491,6 @@ sealed class BotRequestStatus {
             is Other -> value
         }
 
-    /** True while this request occupies one of the Bot's concurrency slots. */
-    val holdsSlot: Boolean
-        get() = this == Running || this == WaitingUser
-
     /** True while the request is actively executing or waiting for user approval. */
     val isWorking: Boolean
         get() = this == Received || this == Queued || this == Running || this == WaitingUser

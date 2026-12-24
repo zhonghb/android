@@ -108,54 +108,6 @@ internal class LiveUpdateIconRasterizer(private val context: Context) {
         }
     }
 
-    /**
-     * Progress tracker icon for Android 16 [android.app.Notification.ProgressStyle.setProgressTrackerIcon].
-     */
-    fun progressTrackerIcon(
-        agentId: String?,
-        useBrandFallback: Boolean,
-        accentColor: Int,
-        isDark: Boolean,
-        appIcon: KettuAppIcon,
-    ): Icon {
-        val harness = if (useBrandFallback || agentId.isNullOrBlank()) {
-            "__kettu__"
-        } else {
-            agentId.substringBefore("~")
-        }
-        val key = "$harness|$accentColor|$isDark|${appIcon.key}"
-        val bitmap = trackerBitmapCache.getOrPut(key) {
-            val palette = if (isDark) DarkKettuColors else LightKettuColors
-            if (harness != "__kettu__") {
-                val mark = rasterizeAgentMarkBitmap(
-                    agentId = harness,
-                    pxSize = TRACKER_GLYPH_PX,
-                    isDark = isDark,
-                    mono = false,
-                    inkArgb = palette.ink.toArgb(),
-                )
-                if (mark != null) {
-                    return@getOrPut renderCircularBadge(
-                        sizePx = TRACKER_ICON_PX,
-                        glyph = mark,
-                        glyphPx = TRACKER_GLYPH_PX,
-                        bgColor = palette.card.toArgb(),
-                        ringColor = accentColor,
-                        ringStrokePx = 3f,
-                    )
-                }
-            }
-            renderBrandCircle(
-                sizePx = TRACKER_ICON_PX,
-                appIcon = appIcon,
-                ringColor = accentColor,
-                ringStrokePx = 2.5f,
-                fallbackFillColor = palette.fox.toArgb(),
-            )
-        }
-        return Icon.createWithBitmap(bitmap)
-    }
-
     private fun renderCircularBadge(
         sizePx: Int,
         glyph: Bitmap,

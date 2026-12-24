@@ -94,11 +94,6 @@ import sh.kettu.kit.model.limitHomeTreeRows
 // ============================================================================
 
 /**
- * 按桌面端 `ProjectSessionOrder` 对单个项目的根会话/任务进行排序（置顶项始终排在最前，其余遵循项目自身排序偏好）。
- */
-internal fun orderedHomeTreeNodes(item: HomeProject): List<HomeNode> = item.orderedTreeNodes
-
-/**
  * Flattens expandable-tree projects into independent [LazyColumn] slots with in-place hold-and-drag
  * project reordering (pinned among pinned, unpinned among unpinned, `No project` fixed first).
  */

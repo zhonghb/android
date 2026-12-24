@@ -41,7 +41,6 @@ import sh.kettu.kit.core.strVal
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.Locale
-import java.util.UUID
 
 /** 内部宽容 JSON 编解码器：在 KettuJson 基础上开启 coerceInputValues 以兼容旧主机发出的显式 null。 */
 internal val ModelJson: Json = Json(KettuJson) {
@@ -1478,9 +1477,6 @@ data class AgentStatus(
     }
 }
 
-/** `AgentStatus` 的领域别名。 */
-typealias AgentSummary = AgentStatus
-
 /** 过滤出应展示在页面中的 Agent 列表。 */
 fun List<AgentStatus>.listedAgents(): List<AgentStatus> = filter { it.isListed }
 
@@ -1807,19 +1803,12 @@ fun List<ConfigOption>.switches(): List<ConfigOption> = filter { it.isBoolean }
 fun List<ConfigOption>.modelConfigSelects(): List<ConfigOption> =
     filter { it.isModelConfigSelect || it.isSpeedSelect }
 
-/** Returns the primary speed control option, preferring a multi-tier selector over a fast toggle. */
-fun List<ConfigOption>.speedOption(): ConfigOption? =
-    firstOrNull { it.isSpeedSelect } ?: firstOrNull { it.isFast }
-
 /**
  * Returns the active non-standard speed tier across these options, preferring a multi-tier
  * `service-tier` select over a legacy boolean fast switch.
  */
 fun List<ConfigOption>.activeSpeed(): ActiveSpeed? =
     firstOrNull { it.isSpeedSelect }?.activeSpeed ?: firstOrNull { it.isFast }?.activeSpeed
-
-/** True when any accelerated speed tier (select or legacy boolean fast mode) is active. */
-fun List<ConfigOption>.isFastOn(): Boolean = activeSpeed() != null
 
 /**
  * Translates a speed pick across single-tier (`fast-mode` / `fast` boolean) and multi-tier
@@ -2185,17 +2174,6 @@ data class ModelInfo(
     val defaultReasoningLevel: String? = null,
 ) {
     companion object {
-        /** 从 ConfigOption.Choice 与可选推理档位配置构建 ModelInfo。 */
-        fun fromChoice(choice: ConfigOption.Choice, levelOption: ConfigOption? = null): ModelInfo =
-            ModelInfo(
-                id = choice.value,
-                name = choice.name,
-                description = choice.description,
-                group = choice.group,
-                rating = ModelRating.ofRow(choice),
-                reasoningLevels = levelOption?.choices ?: emptyList(),
-                defaultReasoningLevel = (levelOption?.value as? ConfigValue.Text)?.value,
-            )
     }
 }
 
@@ -2242,8 +2220,6 @@ data class PermissionMode(
         const val DONT_ASK: String = "dontAsk"
         const val BYPASS_PERMISSIONS: String = "bypassPermissions"
 
-        fun fromChoice(choice: ConfigOption.Choice): PermissionMode =
-            PermissionMode(id = choice.value, name = choice.name, description = choice.description)
     }
 }
 
@@ -2346,10 +2322,6 @@ fun List<UserContent>.plainText(): String = mapNotNull {
         is UserContent.Ref -> null
     }
 }.joinToString("\n")
-
-/** 返回消息中展开的 Kettu 斜杠命令（若有）。 */
-fun List<UserContent>.commandRun(): CommandRun? =
-    firstNotNullOfOrNull { (it as? UserContent.Command)?.command }
 
 /** 附件元数据。 */
 @Serializable
@@ -2733,9 +2705,6 @@ data class QueuedPrompt(
     val comments: QueuedComments? = null,
 )
 
-/** `QueuedPrompt` 的别名。 */
-typealias QueuedMessage = QueuedPrompt
-
 /** Prompt 缓存状态。 */
 @Serializable
 data class PromptCache(
@@ -2820,9 +2789,6 @@ data class SessionUsage(
     /** 上下文占用比例（0-1）。 */
     val share: Double get() = if (size > 0) (used.toDouble() / size).coerceIn(0.0, 1.0) else 0.0
 }
-
-/** `SessionUsage` 的别名。 */
-typealias ContextUsage = SessionUsage
 
 /** 子 Agent 运行状态信息。 */
 @Serializable
@@ -3737,75 +3703,6 @@ private object ClosingReasonSerializer : KSerializer<ClosingReason> {
     override fun deserialize(decoder: Decoder): ClosingReason =
         ClosingReason.fromRaw(decoder.decodeString())
             ?: throw SerializationException("未知 ClosingReason")
-}
-
-/** 屏幕观察状态机发出的主机请求指令。 */
-sealed class ScreenRequest {
-    data class Watch(val sessionId: String) : ScreenRequest()
-    data class Unwatch(val sessionId: String) : ScreenRequest()
-    data class Show(val sessionIds: List<String>) : ScreenRequest()
-}
-
-/**
- * 追踪当前屏幕上打开的会话集合以及最近离开的保留会话（1:1 对照 SessionScreens.swift）。
- * 离开后最多保留 3 个会话 5 分钟，切回时无需重新拉取完整快照。
- */
-class ScreenClaims {
-    companion object {
-        const val KEPT_COUNT: Int = 3
-        const val KEPT_FOR_MS: Long = 300_000L
-    }
-
-    private val claims = LinkedHashMap<UUID, String>()
-    private val kept = ArrayList<Pair<String, Long>>()
-
-    val sessionIds: Set<String> get() = claims.values.toSet()
-
-    fun isOnScreen(sessionId: String): Boolean = claims.values.contains(sessionId)
-
-    fun isWatched(sessionId: String): Boolean =
-        isOnScreen(sessionId) || kept.any { it.first == sessionId }
-
-    val nextExpiryMillis: Long? get() = kept.minOfOrNull { it.second }
-
-    fun appear(screen: UUID, sessionId: String): List<ScreenRequest> {
-        claims[screen] = sessionId
-        kept.removeAll { it.first == sessionId }
-        return listOf(ScreenRequest.Show(sessionIds.sorted()))
-    }
-
-    fun disappear(screen: UUID, nowMillis: Long): List<ScreenRequest> {
-        val sessionId = claims.remove(screen) ?: return emptyList()
-        val requests = ArrayList<ScreenRequest>()
-        if (!isOnScreen(sessionId)) {
-            kept.removeAll { it.first == sessionId }
-            kept.add(sessionId to (nowMillis + KEPT_FOR_MS))
-            while (kept.size > KEPT_COUNT) {
-                requests.add(ScreenRequest.Unwatch(kept.removeAt(0).first))
-            }
-        }
-        requests.add(ScreenRequest.Show(sessionIds.sorted()))
-        return requests
-    }
-
-    fun expire(nowMillis: Long): List<ScreenRequest> {
-        val expired = kept.filter { it.second <= nowMillis }
-        kept.removeAll { it.second <= nowMillis }
-        return expired.map { ScreenRequest.Unwatch(it.first) }
-    }
-
-    fun releaseKept(): List<ScreenRequest> {
-        val list = kept.map { ScreenRequest.Unwatch(it.first) }
-        kept.clear()
-        return list
-    }
-
-    fun reconnected(): List<ScreenRequest> {
-        kept.clear()
-        val ids = sessionIds.sorted()
-        if (ids.isEmpty()) return emptyList()
-        return ids.map { ScreenRequest.Watch(it) } + ScreenRequest.Show(ids)
-    }
 }
 
 /** 主机推送的强类型领域事件（由 `core.HostEvent` 解析而来）。 */

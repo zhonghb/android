@@ -70,13 +70,6 @@ fun lastSwitchAt(entries: List<ThreadEntry>): Int {
     return -1
 }
 
-/** Returns true when Edit from here can start at [index], given the latest switch at [switchAt]. */
-fun canEditAt(
-    entries: List<ThreadEntry>,
-    index: Int,
-    switchAt: Int = lastSwitchAt(entries),
-): Boolean = index > switchAt && index in entries.indices && isOwnPrompt(entries[index])
-
 /**
  * Whether a session supports Edit from here, matching desktop `useEditable`:
  * requires a non-subagent, non-archived, non-starting session whose agent advertises native

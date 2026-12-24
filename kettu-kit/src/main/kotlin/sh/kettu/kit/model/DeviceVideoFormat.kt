@@ -105,30 +105,6 @@ data class MobileDeviceVideoFormat(
     companion object {
         private val ANNEX_B_START_CODE = byteArrayOf(0x00, 0x00, 0x00, 0x01)
 
-        /** 快速判断数据头是否为 JPEG 或 PNG 静图帧，避免误当作视频压缩单元喂给解码器。 */
-        fun isStillImageFrame(bytes: ByteArray): Boolean {
-            if (bytes.size >= 3 &&
-                (bytes[0].toInt() and 0xff) == 0xff &&
-                (bytes[1].toInt() and 0xff) == 0xd8 &&
-                (bytes[2].toInt() and 0xff) == 0xff
-            ) {
-                return true
-            }
-            if (bytes.size >= 8 &&
-                (bytes[0].toInt() and 0xff) == 0x89 &&
-                bytes[1] == 0x50.toByte() &&
-                bytes[2] == 0x4e.toByte() &&
-                bytes[3] == 0x47.toByte() &&
-                bytes[4] == 0x0d.toByte() &&
-                bytes[5] == 0x0a.toByte() &&
-                bytes[6] == 0x1a.toByte() &&
-                bytes[7] == 0x0a.toByte()
-            ) {
-                return true
-            }
-            return false
-        }
-
         /** 解析主机下发的 `DESCRIPTION` 帧（`avcC` 或 `hvcC`）；格式非法返回 null。 */
         fun parse(record: ByteArray, codecHint: MobileDeviceCodec? = null): MobileDeviceVideoFormat? = when (codecHint) {
             MobileDeviceCodec.H264 -> parseAvcC(record)

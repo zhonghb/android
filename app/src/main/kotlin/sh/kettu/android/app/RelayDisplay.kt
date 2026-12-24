@@ -211,37 +211,6 @@ object RelayDisplay {
     ) ?: KettuStrings.t("Official relay")
 
     /**
-     * Resolves a relay origin or region ID against the verified signed regions [snapshot] for
-     * [languageTag]. Falls back to host / `IP:port` (via [OwnRelay.name]) only for explicit
-     * owner-hosted relays; official or bare-IP entries without an own-relay context never leak.
-     */
-    fun resolveRelayRegionName(
-        origin: String,
-        snapshot: RelayRegionService.Snapshot,
-        main: String = Relay.MAIN,
-        regionHint: String? = null,
-        regionNames: Map<String, String> = emptyMap(),
-        languageTag: String = activeRegionLanguageTag(),
-        allowOwnFallback: Boolean = false,
-    ): String {
-        resolveOfficialRegionNameOrNull(
-            origin = origin,
-            snapshot = snapshot,
-            main = main,
-            regionHint = regionHint,
-            regionNames = regionNames,
-            languageTag = languageTag,
-        )?.let { return it }
-
-        if (allowOwnFallback) {
-            val trimmedOrigin = origin.trim()
-            val normalizedOrigin = RelayRegions.normalizeOrigin(trimmedOrigin)
-            return OwnRelay.name(normalizedOrigin ?: trimmedOrigin)
-        }
-        return KettuStrings.t("Official relay")
-    }
-
-    /**
      * Resolves the display label for one entry in Remote Access -> Automatic regions.
      * Prefers localized names from the signed [snapshot] or host-reported localized labels on
      * [region], and falls back to `"Official relay"` rather than exposing raw node IDs, hostnames,
@@ -1062,33 +1031,6 @@ object RelayDisplay {
                 HostLinkVisual.Offline -> hostUi.displayNotice() ?: KettuStrings.t("Offline")
             }
         }
-    }
-
-    /** Summary subtitle for the You -> Connection (Kettu relay) row. */
-    fun formatRelaySummary(
-        localMode: Boolean,
-        relayEnabled: Boolean,
-        signedIn: Boolean,
-        inUseOrigins: Set<String>,
-        snapshot: RelayRegionService.Snapshot,
-        main: String = Relay.MAIN,
-        languageTag: String = activeRegionLanguageTag(),
-    ): String = when {
-        localMode -> if (KettuStrings.isChinese()) "仅本地" else "Local only"
-        !signedIn -> KettuStrings.t("Needs an account")
-        !relayEnabled -> KettuStrings.t("Off")
-        inUseOrigins.isNotEmpty() -> {
-            val activeOrigin = inUseOrigins.first()
-            val regionName = resolveOfficialRelayRegionName(
-                origin = activeOrigin,
-                snapshot = snapshot,
-                main = main,
-                languageTag = languageTag,
-            )
-            val rtt = snapshot.roundTripFor(activeOrigin)
-            if (rtt != null) "$regionName · $rtt ms" else regionName
-        }
-        else -> KettuStrings.t("On")
     }
 
     /**

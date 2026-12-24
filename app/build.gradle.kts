@@ -36,8 +36,25 @@ android {
             )
         }
         debug {
+            applicationIdSuffix = ".future"
+            versionNameSuffix = "-future"
             isMinifyEnabled = false
         }
+        // The build to install and share: shrunk like release, signed with the debug key and under
+        // the debug build's id, so either one updates the other and keeps its data.
+        create("future") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".future"
+            versionNameSuffix = "-future"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            // Every phone sold in the last years is arm64; the other ABIs only repeat WebRTC.
+            ndk { abiFilters += "arm64-v8a" }
+        }
+    }
+
+    sourceSets {
+        getByName("future").res.srcDir("src/debug/res")
     }
 
     compileOptions {
@@ -59,6 +76,8 @@ android {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
                 "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                // Tables of post-quantum algorithms, which Noise.kt does not use.
+                "org/bouncycastle/pqc/**",
             )
         }
     }

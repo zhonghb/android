@@ -171,8 +171,6 @@ enum class DataLaneRouteKind(val rawValue: String) {
 
 /** Strict validators for Data Lane wire fields matching the host's runtime guards. */
 object DataLaneValidation {
-    fun isValidStreamId(id: UInt): Boolean = id >= 1u
-
     fun isInitiatorStreamId(id: UInt): Boolean = id >= 1u && (id and 1u) == 1u
 
     fun isResponderStreamId(id: UInt): Boolean = id >= 1u && (id and 1u) == 0u

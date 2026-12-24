@@ -4920,10 +4920,13 @@ class RemoteChannel private constructor(
             addresses = mergedAddresses,
             signingKey = _host.signingKey ?: baseHost.signingKey,
             // Protocol 4+ welcomes carry the host's active cloud account and omit it when signed out.
-            accountId = if (welcome.version >= PROTOCOL_VERSION) {
-                welcome.account
-            } else {
-                welcome.account ?: baseHost.accountId
+            accountId = when {
+                // Added or reached without an account, as over an own relay: the computer's account is
+                // not this device's, and filing it there would hide the computer as someone else's.
+                sentAccount == null && welcome.account != null ->
+                    if (pairing != null) null else baseHost.accountId
+                welcome.version >= PROTOCOL_VERSION -> welcome.account
+                else -> welcome.account ?: baseHost.accountId
             },
             relayRoutePreference = if (_host.relayRoutePreference != HostRelayPreference.FOLLOW) {
                 _host.relayRoutePreference

@@ -23,15 +23,6 @@ object SiteIcon {
     fun site(link: String): String? = sites(link).firstOrNull()
 
     /**
-     * Registrable domain (eTLD+1) of [host], lowercased and without a trailing dot; null when
-     * [host] is not a valid public domain under an ICANN public suffix.
-     */
-    fun registrableDomain(host: String): String? {
-        val normalized = normalizedHost(host) ?: return null
-        return registrableDomainOfNormalized(normalized)
-    }
-
-    /**
      * Candidate hosts to try for [link]'s icon, in order: the full host first, followed by its
      * registrable domain when the host is a subdomain. Empty for disallowed links.
      */
@@ -50,12 +41,6 @@ object SiteIcon {
         if (registrableDomainOfNormalized(host) == null) return null
         return buildServiceUrl(host)
     }
-
-    /** Ordered favicon service URLs for [link]: full host first, then registrable domain. */
-    fun serviceUrls(link: String): List<String> = sites(link).map(::buildServiceUrl)
-
-    /** Primary favicon service URL for [link], or null when disallowed. */
-    fun serviceUrl(link: String): String? = serviceUrls(link).firstOrNull()
 
     private fun parseHttpUri(raw: String): URI? {
         val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return null

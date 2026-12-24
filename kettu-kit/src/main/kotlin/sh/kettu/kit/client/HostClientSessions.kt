@@ -1,11 +1,5 @@
 package sh.kettu.kit.client
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -38,24 +32,19 @@ import sh.kettu.kit.model.ForkWorktreeMode
 import sh.kettu.kit.model.FormValue
 import sh.kettu.kit.model.GitHubStarState
 import sh.kettu.kit.model.HostRequestEntry
-import sh.kettu.kit.model.IdleReleaseState
 import sh.kettu.kit.model.MarketPublishEntry
 import sh.kettu.kit.model.ModelJson
 import sh.kettu.kit.model.ModelRequestRaw
 import sh.kettu.kit.model.ModelRequestsOverview
 import sh.kettu.kit.model.ModelRequestsPage
 import sh.kettu.kit.model.OutlineEntry
-import sh.kettu.kit.model.OutlineTitle
 import sh.kettu.kit.model.ProblemReportEntry
 import sh.kettu.kit.model.ProjectHooksEntry
 import sh.kettu.kit.model.RemoteDelegationRecord
 import sh.kettu.kit.model.RunningWork
-import sh.kettu.kit.model.ScreenClaims
-import sh.kettu.kit.model.ScreenRequest
 import sh.kettu.kit.model.SessionBranchesResult
 import sh.kettu.kit.model.SessionFind
 import sh.kettu.kit.model.SessionOutputs
-import sh.kettu.kit.model.SessionSnapshot
 import sh.kettu.kit.model.SessionSummary
 import sh.kettu.kit.model.SettingsChangeEntry
 import sh.kettu.kit.model.SideChatAgent
@@ -66,7 +55,6 @@ import sh.kettu.kit.model.SshRolloutDecision
 import sh.kettu.kit.model.SurfaceAccessEntry
 import sh.kettu.kit.model.UserContent
 import sh.kettu.kit.model.WorktreeInspection
-import java.util.UUID
 
 // ============================================================================
 // 会话搜索、大纲、请求回答、Worktree、SideChat、ModelRequests、附件与 Overview RPC
@@ -115,12 +103,6 @@ suspend fun HostClient.outline(sessionId: String): List<OutlineEntry> {
     return ModelJson.decodeFromJsonElement(entries)
 }
 
-suspend fun HostClient.outlineTitles(sessionId: String): List<OutlineTitle> {
-    val result = channel.request("sessions.outlineTitles", buildJsonObject { put("sessionId", sessionId) }) as? JsonObject
-    val titles = result?.get("titles") ?: JsonArray(emptyList())
-    return ModelJson.decodeFromJsonElement(titles)
-}
-
 suspend fun HostClient.runningWork(sessionIds: List<String>): List<RunningWork> {
     val result = channel.request(
         "sessions.runningWork",
@@ -129,8 +111,6 @@ suspend fun HostClient.runningWork(sessionIds: List<String>): List<RunningWork> 
     val sessions = result?.get("sessions") ?: JsonArray(emptyList())
     return ModelJson.decodeFromJsonElement(sessions)
 }
-
-suspend fun HostClient.idleRelease(): IdleReleaseState = call("sessions.idleRelease")
 
 suspend fun HostClient.contextEstimates(sessionId: String): ContextEstimates? =
     callNullable("sessions.contextEstimates", buildJsonObject { put("sessionId", sessionId) })
@@ -400,13 +380,6 @@ suspend fun HostClient.answerBrowserOrigin(
         put("sessionId", sessionId)
         put("entryId", entryId)
         put("decision", choice.rawValue)
-    })
-}
-
-suspend fun HostClient.revokeDeviceAccess(sessionId: String, deviceId: String) {
-    send("devices.revokeAccess", buildJsonObject {
-        put("sessionId", sessionId)
-        put("deviceId", deviceId)
     })
 }
 
@@ -755,15 +728,6 @@ suspend fun HostClient.addAttachment(
     binaryUploads = mapOf("bytes" to bytes),
 )
 
-suspend fun HostClient.addProjectAttachment(projectPath: String, path: String): Attachment =
-    call("attachments.add", buildJsonObject {
-        put("source", buildJsonObject {
-            put("projectPath", projectPath)
-            put("path", path)
-        })
-        put("thumb", JsonNull)
-    })
-
 suspend fun HostClient.removeAttachment(id: String) {
     send("attachments.remove", buildJsonObject { put("id", id) })
 }
@@ -821,111 +785,4 @@ suspend fun HostClient.dismissStar() {
 
 suspend fun HostClient.starOpened() {
     send("star.opened")
-}
-
-// ----------------------------------------------------------------------------
-// 多屏会话前台声明与延时退订协调器（1:1 对照 SessionScreens.swift）
-// ----------------------------------------------------------------------------
-
-/**
- * 协调多个页面同时打开或离开会话时的 `sessions.watch` / `sessions.unwatch` / `sessions.show` 顺序，
- * 避免页面切换竞争导致漏收实时补丁。
- */
-class SessionScreens(
-    private val client: HostClient,
-    private val scope: CoroutineScope,
-) {
-    private val claims = ScreenClaims()
-    private val watchMutex = Mutex()
-    private val showMutex = Mutex()
-    private var lastShown: List<String>? = null
-    private var expiryJob: Job? = null
-
-    val sessionIds: Set<String> get() = synchronized(claims) { claims.sessionIds }
-
-    fun isOnScreen(sessionId: String): Boolean = synchronized(claims) { claims.isOnScreen(sessionId) }
-
-    fun isWatched(sessionId: String): Boolean = synchronized(claims) { claims.isWatched(sessionId) }
-
-    fun appear(screen: UUID, sessionId: String) {
-        val requests = synchronized(claims) { claims.appear(screen, sessionId) }
-        dispatch(requests)
-    }
-
-    fun disappear(screen: UUID, nowMillis: Long = System.currentTimeMillis()) {
-        val requests = synchronized(claims) { claims.disappear(screen, nowMillis) }
-        dispatch(requests)
-        scheduleExpiry()
-    }
-
-    /** 主机丢弃离线期间补丁后立即释放全部缓存保留的会话监听。 */
-    fun releaseKept() {
-        val requests = synchronized(claims) { claims.releaseKept() }
-        dispatch(requests)
-    }
-
-    /** 顺序排队后执行 `watchAndOpen`；若排队结束时该会话已离开屏幕则返回 null。 */
-    suspend fun watchAndOpen(sessionId: String): SessionSnapshot? = watchMutex.withLock {
-        if (!isOnScreen(sessionId)) return@withLock null
-        client.watchAndOpen(sessionId)
-    }
-
-    /** 断线重连后重新监听所有当前在屏会话，并向主机上报最新前台列表。 */
-    suspend fun reconnected() {
-        val requests = synchronized(claims) {
-            lastShown = null
-            claims.reconnected()
-        }
-        val watchIds = requests.filterIsInstance<ScreenRequest.Watch>().map { it.sessionId }
-        val showReqs = requests.filterIsInstance<ScreenRequest.Show>()
-        watchMutex.withLock {
-            for (id in watchIds) {
-                runCatching { client.watch(id) }
-            }
-        }
-        for (req in showReqs) {
-            dispatchShow(req.sessionIds)
-        }
-    }
-
-    private fun dispatch(requests: List<ScreenRequest>) {
-        for (req in requests) {
-            when (req) {
-                is ScreenRequest.Watch -> scope.launch {
-                    watchMutex.withLock { runCatching { client.watch(req.sessionId) } }
-                }
-                is ScreenRequest.Unwatch -> scope.launch {
-                    watchMutex.withLock { runCatching { client.unwatch(req.sessionId) } }
-                }
-                is ScreenRequest.Show -> dispatchShow(req.sessionIds)
-            }
-        }
-    }
-
-    private fun dispatchShow(sessionIds: List<String>) {
-        val shouldSend = synchronized(claims) {
-            if (sessionIds == lastShown) {
-                false
-            } else {
-                lastShown = sessionIds
-                true
-            }
-        }
-        if (!shouldSend) return
-        scope.launch {
-            showMutex.withLock { runCatching { client.show(sessionIds) } }
-        }
-    }
-
-    private fun scheduleExpiry() {
-        expiryJob?.cancel()
-        val next = synchronized(claims) { claims.nextExpiryMillis } ?: return
-        expiryJob = scope.launch {
-            val wait = (next - System.currentTimeMillis()).coerceAtLeast(0L)
-            delay(wait)
-            val expired = synchronized(claims) { claims.expire(System.currentTimeMillis()) }
-            dispatch(expired)
-            scheduleExpiry()
-        }
-    }
 }

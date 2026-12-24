@@ -229,11 +229,6 @@ class TerminalEmulator(
     val scrollbackSize: Int
         get() = scrollback.size
 
-    /** 当前内部状态递增版本号。 */
-    @get:Synchronized
-    val currentRevision: Long
-        get() = revision
-
     /** 完整硬件复位（保留当前行列尺寸，用于 `attach` 回放、`terminal.replay` 或 `ESC c`）。 */
     @Synchronized
     fun reset() {
@@ -275,20 +270,6 @@ class TerminalEmulator(
         stringIgnoreLen = 0
         pendingHighSurrogate = null
         utf8Decoder.reset()
-        revision++
-    }
-
-    /** 清空当前可视屏幕与历史回滚（保留当前尺寸与终端运行模式，供工具栏清空按钮调用）。 */
-    @Synchronized
-    fun clearDisplay() {
-        for (r in 0 until rows) {
-            grid[r] = ScreenLine(makeBlankRow(cols))
-        }
-        scrollback.clear()
-        cursorRow = 0
-        cursorCol = 0
-        pendingWrap = false
-        clearLastPrinted()
         revision++
     }
 

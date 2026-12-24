@@ -255,6 +255,78 @@ class NewSessionPreparedSessionControllerTest {
     }
 
     @Test
+    fun `Full access is not taken up again while it has to be verified`() {
+        val mode = ConfigOption(
+            id = "mode",
+            name = "Mode",
+            category = ConfigOption.Category.MODE,
+            type = "select",
+            value = ConfigValue.Text("default"),
+            choices = listOf(
+                ConfigOption.Choice(value = "default", name = "Ask before edits"),
+                ConfigOption.Choice(value = "m3", name = "Full access"),
+            ),
+        )
+        val offered = listOf(mode, modelOption("sonnet"))
+        val opus = "model" to ConfigValue.Text("opus")
+        val full = mapOf("mode" to ConfigValue.Text("m3"), opus)
+        assertEquals(full, reusableOptions(full, offered, verifiesFullAccess = false))
+        assertEquals(mapOf(opus), reusableOptions(full, offered, verifiesFullAccess = true))
+
+        // Before the computer said what it offers, the value alone has to tell.
+        val bypass = mapOf("mode" to ConfigValue.Text("bypassPermissions"), opus)
+        assertEquals(mapOf(opus), reusableOptions(bypass, emptyList(), verifiesFullAccess = true))
+
+        // One it no longer offers.
+        val gone = mapOf("model" to ConfigValue.Text("retired-model"))
+        assertEquals(emptyMap<String, ConfigValue>(), reusableOptions(gone, offered, verifiesFullAccess = false))
+    }
+
+    @Test
+    fun `options remembered for an agent start its session and stay with that agent`() = runBlocking {
+        val channel = FakePreparedChannel(
+            onPrepare = { call, attempt ->
+                preparedSummary(id = "prep-$attempt", modelValue = call.options["model"] ?: "sonnet", openedAt = attempt * 1_000.0)
+            },
+            onSetConfigOption = {},
+        )
+        val host = HostModel(
+            knownHost = testKnownHost(),
+            channel = channel,
+            deviceCache = null,
+            dispatcher = Dispatchers.Unconfined,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = NewSessionPreparedSessionController(
+            scope,
+            initialPicks = { _, agentId ->
+                if (agentId == "claude-code") mapOf("model" to ConfigValue.Text("opus")) else emptyMap()
+            },
+        )
+        try {
+            fun open(agentId: String) = controller.syncTarget(
+                host = host,
+                agentId = agentId,
+                projectPath = "/work/repo",
+                isOnline = true,
+                connectionEpoch = 1L,
+            )
+            open("claude-code")
+            assertEquals("opus", channel.prepareCalls.last().options["model"])
+            // The prepared session has it by now, and it still counts as picked.
+            assertEquals(mapOf("model" to ConfigValue.Text("opus")), controller.chosenOptions)
+
+            open("codex")
+            assertNull(channel.prepareCalls.last().options["model"])
+            assertEquals(emptyMap<String, ConfigValue>(), controller.chosenOptions)
+        } finally {
+            controller.dispose()
+            scope.cancel()
+            host.stop()
+        }
+    }
+
+    @Test
     fun `SessionRemoved for active prepared session invalidates, preserves committed pick, and re-prepares`() = runBlocking {
         val channel = FakePreparedChannel(
             onPrepare = { call, attempt ->

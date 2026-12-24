@@ -590,9 +590,6 @@ data class ContentDigest(
     }
 }
 
-/** `ContentDigest` 的领域别名。 */
-typealias ToolContentDigest = ContentDigest
-
 private object ContentDigestOfSerializer : KSerializer<ContentDigest.Of> {
     override val descriptor = PrimitiveSerialDescriptor("ContentDigestOf", PrimitiveKind.STRING)
     override fun serialize(encoder: Encoder, value: ContentDigest.Of) = encoder.encodeString(value.rawValue)
@@ -1895,8 +1892,6 @@ data class MarketPublishEntry(
         LATER("later"),
     }
 
-    val isNewListing: Boolean get() = action == Action.PUBLISH && listingId == null
-    val isNewVersion: Boolean get() = action == Action.PUBLISH && listingId != null
 }
 
 private object MarketPublishActionSerializer : KSerializer<MarketPublishEntry.Action> {
@@ -2848,8 +2843,6 @@ data class DecisionFallbackImage(
     val effectiveInlineData: String?
         get() = (image as? ContentRef.Image)?.data?.takeIf { it.isNotBlank() }
 
-    val effectiveMimeType: String
-        get() = (image as? ContentRef.Image)?.mimeType?.takeIf { it.isNotBlank() } ?: mime
 }
 
 private object DecisionFallbackImageSerializer : KSerializer<DecisionFallbackImage> {
@@ -3188,6 +3181,4 @@ data class RemoteDelegationEntry(
     val at: Double = 0.0,
     val after: String? = null,
 ) {
-    val isStarted: Boolean get() = phase == "started"
-    val isReport: Boolean get() = phase == "report"
 }

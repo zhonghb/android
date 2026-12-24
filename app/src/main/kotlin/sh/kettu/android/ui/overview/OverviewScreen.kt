@@ -67,9 +67,11 @@ import sh.kettu.android.theme.KettuIconView
 import sh.kettu.android.theme.KettuType
 import sh.kettu.android.theme.LocalLanguageVersion
 import sh.kettu.android.theme.Palette
+import androidx.compose.ui.graphics.Color
 import sh.kettu.android.ui.common.AnswerPause
 import sh.kettu.android.ui.common.AnswerPauseScope
 import sh.kettu.android.ui.common.AnswerableItem
+import sh.kettu.android.ui.common.DeepSpaceAmbientBackdrop
 import sh.kettu.android.ui.common.DropdownMenu
 import sh.kettu.android.ui.common.HostLinkVisual
 import sh.kettu.android.ui.common.KettuGlassIconButton
@@ -410,6 +412,7 @@ fun OverviewScreen(
             .fillMaxSize()
             .background(colors.desk),
     ) {
+        DeepSpaceAmbientBackdrop()
         val isWide = maxWidth >= OVERVIEW_WIDE_SPLIT_BREAKPOINT
         val selectedIndex = orderedVisibleReview.indexOfFirst { it.key == selectedReviewKey }.coerceAtLeast(0)
         val selectedItem = orderedVisibleReview.getOrNull(selectedIndex)
@@ -817,7 +820,7 @@ private fun OverviewWorkbenchAppBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.app)
+            .background(if (colors.isDark) Color.Transparent else colors.app)
             .topSafeInsetPadding(),
     ) {
         Row(

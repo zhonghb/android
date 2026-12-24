@@ -8,7 +8,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
-import sh.kettu.kit.core.str
 import sh.kettu.kit.model.ConfigValue
 import sh.kettu.kit.model.ModelJson
 import sh.kettu.kit.model.Routine
@@ -216,11 +215,6 @@ suspend fun HostClient.workflowSuggestions(sessionId: String): List<WorkflowSugg
     val list = channel.request("workflows.suggestions", buildJsonObject { put("sessionId", sessionId) }) as? JsonArray
         ?: return emptyList()
     return list.mapNotNull { runCatching { ModelJson.decodeFromJsonElement<WorkflowSuggestion>(it) }.getOrNull() }
-}
-
-suspend fun HostClient.workflowSuggestionFile(id: String): String {
-    val result = channel.request("workflows.suggestionFile", buildJsonObject { put("id", id) }) as? JsonObject
-    return result?.str("text") ?: ""
 }
 
 suspend fun HostClient.answerWorkflowSuggestion(

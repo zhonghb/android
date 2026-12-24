@@ -9,7 +9,6 @@ import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -221,24 +220,6 @@ private object IssueLookupSerializer : KSerializer<IssueLookup> {
                     obj["issue"] ?: throw SerializationException("缺少 issue"),
                 ),
             )
-        }
-    }
-}
-
-/** 主机推送的 `git.reference` 变更事件。 */
-data class ReferenceChange(
-    val url: String,
-    val found: IssueLookup,
-) {
-    companion object {
-        fun fromJson(json: JsonElement?): ReferenceChange? {
-            val obj = json as? JsonObject ?: return null
-            if (obj.str("type") != "git.reference") return null
-            val url = obj.str("url") ?: return null
-            val foundEl = obj["found"] ?: return null
-            val found = runCatching { ModelJson.decodeFromJsonElement<IssueLookup>(foundEl) }.getOrNull()
-                ?: return null
-            return ReferenceChange(url, found)
         }
     }
 }

@@ -358,9 +358,6 @@ class KnownHostStore(val file: File) {
         host.accountId == null || (accountId != null && host.accountId == accountId)
     }
 
-    /** 将全部主机按 `accountId` 分组（`null` 键表示本地/无账号绑定主机）。 */
-    fun groupedByAccount(): Map<String?, List<KnownHost>> = hosts.groupBy { it.accountId }
-
     /**
      * 按当前登录账号生成折叠隔离分组：
      * - [AccountHostGroups.current]：当前账号主机 + 本地直连/自建中继主机（`accountId == null`）

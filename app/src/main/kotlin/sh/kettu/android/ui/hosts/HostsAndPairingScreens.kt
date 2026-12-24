@@ -6,7 +6,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
@@ -81,10 +80,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -109,12 +106,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
-import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -571,22 +566,6 @@ internal fun platformDisplayName(platform: String?): String = when (platform?.lo
     "linux" -> "Linux"
     else -> platform?.takeIf { it.isNotBlank() } ?: KettuStrings.t("Computer")
 }
-
-/** 离线使用 ZXing 生成二维码位图（用于远程访问页展示主机配对码）。 */
-internal fun generateQrBitmap(content: String, sizePx: Int = 512): ImageBitmap? = runCatching {
-    val hints = mapOf(EncodeHintType.MARGIN to 1)
-    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
-    val pixels = IntArray(sizePx * sizePx)
-    for (y in 0 until sizePx) {
-        val offset = y * sizePx
-        for (x in 0 until sizePx) {
-            pixels[offset + x] = if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
-        }
-    }
-    Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).apply {
-        setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
-    }.asImageBitmap()
-}.getOrNull()
 
 /** 触发轻触震动反馈（配对扫码识别成功时调用）。 */
 private fun vibrateConfirm(context: Context) {

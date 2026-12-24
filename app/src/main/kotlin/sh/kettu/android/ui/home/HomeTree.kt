@@ -7,8 +7,6 @@ import sh.kettu.android.app.KettuStrings
 import sh.kettu.android.ui.common.LazyListKeyUtils
 import sh.kettu.kit.model.BotStatus
 import sh.kettu.kit.model.LastTurn
-import sh.kettu.kit.model.Project
-import sh.kettu.kit.model.ProjectIcon
 import sh.kettu.kit.model.ProjectOrderItem
 import sh.kettu.kit.model.SessionAttention
 import sh.kettu.kit.model.SessionOrigin
@@ -466,55 +464,4 @@ internal fun HostUiState.projectDisplayName(path: String): String {
     if (path.isBlank()) return KettuStrings.t("No project")
     return projects.firstOrNull { it.path == path }?.name
         ?: path.trimEnd('/').substringAfterLast('/').ifBlank { path }
-}
-
-/** Grouped project rows on Home: non-archived projects in desktop sidebar order plus No project. */
-@Immutable
-internal data class HomeProjectGroup(
-    val path: String,
-    val scratch: Boolean,
-    val name: String,
-    val nodes: List<HomeNode>,
-    val icon: ProjectIcon? = null,
-    val project: Project? = null,
-)
-
-/**
- * Builds the ordered project list for one host:
- * - No project first (when scratch sessions exist and no project filter is active),
- * - then each non-archived project in desktop sidebar order.
- */
-internal fun buildHomeProjectGroups(
-    hostState: HostUiState,
-    hostNodes: List<HomeNode>,
-    projectFilter: String?,
-): List<HomeProjectGroup> {
-    val groups = mutableListOf<HomeProjectGroup>()
-    val scratchNodes = hostNodes.filter { it.scratch }
-    if (scratchNodes.isNotEmpty() && projectFilter == null) {
-        groups.add(
-            HomeProjectGroup(
-                path = "",
-                scratch = true,
-                name = KettuStrings.t("No project"),
-                nodes = scratchNodes,
-            ),
-        )
-    }
-    for (project in hostState.projects) {
-        if (project.archivedAt != null) continue
-        if (projectFilter != null && project.path != projectFilter) continue
-        val nodesForProject = hostNodes.filter { !it.scratch && it.projectPath == project.path }
-        groups.add(
-            HomeProjectGroup(
-                path = project.path,
-                scratch = false,
-                name = project.name,
-                nodes = nodesForProject,
-                icon = project.icon,
-                project = project,
-            ),
-        )
-    }
-    return groups
 }

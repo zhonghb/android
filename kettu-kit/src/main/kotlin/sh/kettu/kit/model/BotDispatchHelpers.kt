@@ -193,22 +193,6 @@ object BotTargetAuthorization {
         return sortTargets(authorized)
     }
 
-    /** Returns paired remote computers from [allTargets] that are not currently authorized for [bot]. */
-    fun unassignedRemoteHosts(
-        bot: BotView,
-        allTargets: List<BotHostTarget>,
-        homeHostId: String? = null,
-    ): List<BotHostTarget> {
-        val normalizedAll = deduplicatedTargets(allTargets, homeHostId)
-        val authorizedIds = authorizedTargets(bot, normalizedAll, homeHostId)
-            .mapTo(HashSet()) { if (it.isSelf) "__self__" else (it.hostId ?: "__self__") }
-        return sortTargets(
-            normalizedAll.filter { host ->
-                !host.isSelf && host.hostId != null && host.hostId !in authorizedIds
-            },
-        )
-    }
-
     /** Flattens authorized targets into selectable `(computer, project)` options for quick dispatch. */
     fun dispatchOptions(
         bot: BotView,
@@ -448,23 +432,6 @@ data class BotPermissionCapInfo(
         isPaused = paused,
     )
 
-    /** True when dispatched work sessions may edit files within authorized projects. */
-    val canEditFiles: Boolean get() = level != PermissionScope.Level.READ
-
-    /** True when dispatched work sessions may run terminal commands within authorized projects. */
-    val canRunCommands: Boolean get() = level == PermissionScope.Level.COMMANDS
-
-    /** Every Bot permission ceiling enforces project boundaries and prompts inside Kettu beyond its cap. */
-    val requiresApprovalOutsideCap: Boolean get() = true
-
-    /** 距离每日派发上限还剩余的次数；未设置每日上限（maxDaily == null）时返回 null。 */
-    val remainingDailyDispatches: Int?
-        get() = maxDaily?.let { maxOf(0, it - todayCount) }
-
-    /** 仅在设置了每日上限且今日计数已达到或超过上限时返回 true。 */
-    val isDailyLimitReached: Boolean
-        get() = maxDaily != null && todayCount >= maxDaily
-
     /** 阻止立即派发的主要原因（若有）。 */
     val dispatchBlocker: DispatchBlocker?
         get() {
@@ -487,73 +454,4 @@ data class BotPermissionCapInfo(
             PermissionScope.Level.COMMANDS -> "Edit & run commands"
         }
 
-    /** Compact English label for badges and chips. */
-    val canonicalCompactLabel: String
-        get() = when (level) {
-            PermissionScope.Level.READ -> "Read only"
-            PermissionScope.Level.EDIT -> "Edit files"
-            PermissionScope.Level.COMMANDS -> "Edit & cmds"
-        }
-}
-
-/**
- * Eligibility rules for promoting a Bot work session into a regular project session (`bots.detachSession`).
- * Only created work sessions running on the Bot's own Home Host are eligible.
- */
-object BotSessionDetachPolicy {
-
-    /** True when [targetHostId] refers to the Bot's own Home Host (null, blank, or equal to [homeHostId]). */
-    fun isOnBotHost(targetHostId: String?, homeHostId: String): Boolean {
-        val trimmed = targetHostId?.trim().orEmpty()
-        if (trimmed.isEmpty()) return true
-        return trimmed == homeHostId
-    }
-
-    /**
-     * Determines whether a Bot work session can be moved to regular project sessions via `bots.detachSession`.
-     * - Requires a non-empty [sessionId].
-     * - Requires the work session to run on the Bot's Home Host.
-     * - If a cached [sessionSummary] is available, requires `isBotWork` (already detached sessions return false).
-     * - Otherwise falls back to checking that [requestArchivedAt] is null.
-     */
-    fun isEligible(
-        sessionId: String?,
-        targetHostId: String?,
-        homeHostId: String,
-        sessionSummary: SessionSummary? = null,
-        requestArchivedAt: Double? = null,
-    ): Boolean {
-        val sid = sessionId?.trim().orEmpty()
-        if (sid.isEmpty()) return false
-        if (!isOnBotHost(targetHostId, homeHostId)) return false
-        if (sessionSummary != null) return sessionSummary.isBotWork
-        return requestArchivedAt == null
-    }
-
-    /** Convenience check for a Home Host [BotRequest] ledger record. */
-    fun isEligible(
-        request: BotRequest,
-        homeHostId: String,
-        sessionSummary: SessionSummary? = null,
-    ): Boolean = isEligible(
-        sessionId = request.sessionId,
-        targetHostId = request.targetHostId,
-        homeHostId = homeHostId,
-        sessionSummary = sessionSummary,
-        requestArchivedAt = request.archivedAt,
-    )
-
-    /** Convenience check for a [BotDispatchEntry] thread card merged with its optional live [BotRequest]. */
-    fun isEligible(
-        entry: BotDispatchEntry,
-        liveRequest: BotRequest? = null,
-        homeHostId: String,
-        sessionSummary: SessionSummary? = null,
-    ): Boolean = isEligible(
-        sessionId = liveRequest?.sessionId ?: entry.sessionId,
-        targetHostId = liveRequest?.targetHostId ?: entry.targetHostId,
-        homeHostId = homeHostId,
-        sessionSummary = sessionSummary,
-        requestArchivedAt = liveRequest?.archivedAt,
-    )
 }

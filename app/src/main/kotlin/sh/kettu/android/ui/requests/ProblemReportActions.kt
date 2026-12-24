@@ -103,12 +103,6 @@ data class ProblemReportDraft(
     val context: ReportContext,
 )
 
-/** Primary action shown on a drafted problem report card or editor. */
-enum class ProblemReportPrimaryAction {
-    SEND_TO_KETTU,
-    SAVE_LOCALLY,
-}
-
 /**
  * Combines the agent's report title and details the same way desktop and iOS prefill the report editor.
  */
@@ -148,17 +142,6 @@ internal fun problemReportSaveOnly(
     hostCloudEnabled: Boolean,
     hostAccountId: String?,
 ): Boolean = localMode || !hostCloudEnabled || hostAccountId.isNullOrBlank()
-
-/** Resolves which primary action button the problem report card should offer. */
-internal fun problemReportPrimaryAction(
-    localMode: Boolean,
-    hostCloudEnabled: Boolean,
-    hostAccountId: String?,
-): ProblemReportPrimaryAction = if (problemReportSaveOnly(localMode, hostCloudEnabled, hostAccountId)) {
-    ProblemReportPrimaryAction.SAVE_LOCALLY
-} else {
-    ProblemReportPrimaryAction.SEND_TO_KETTU
-}
 
 /** Whether a report submission failure indicates the host is not signed in to Kettu cloud. */
 internal fun isReportSignedOutError(error: Throwable): Boolean =
@@ -227,19 +210,6 @@ internal suspend fun sendDraftedProblemReport(
         }
     }
     return submitted
-}
-
-/** Records that a drafted problem report was saved locally, tolerating an already-answered entry. */
-internal suspend fun markProblemReportSaved(
-    client: HostClient,
-    sessionId: String,
-    entryId: String,
-) {
-    try {
-        client.answerReport(sessionId, entryId, ProblemReportEntry.Outcome.Saved)
-    } catch (e: HostRpcException) {
-        if (e.code != "not_found") throw e
-    }
 }
 
 /** Writes a report zip bundle to a user-selected Storage Access Framework document URI. */

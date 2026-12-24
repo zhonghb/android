@@ -6950,7 +6950,7 @@ private fun HostReportProblemPage(
             val outDir = File(context.cacheDir, "reports").apply { mkdirs() }
             val outFile = File(outDir, "kettu-report-${System.currentTimeMillis()}.zip")
             outFile.writeBytes(report.zip)
-            val uri = FileProvider.getUriForFile(context, "sh.kettu.android.fileprovider", outFile)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/zip"
                 putExtra(Intent.EXTRA_STREAM, uri)

@@ -81,9 +81,6 @@ data class StickyModifierState(
         return StickyModifierState(remaining)
     }
 
-    /** Resets all modifiers to `OFF`. */
-    fun clearAll(): StickyModifierState = StickyModifierState()
-
     private fun withMode(
         modifier: RemoteDesktopModifier,
         mode: StickyModifierMode,

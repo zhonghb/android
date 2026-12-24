@@ -335,11 +335,6 @@ class HostCache {
         return true
     }
 
-    /** 增量补充列表外的会话摘要（例如 Workflow 任务页加载的步骤会话）。 */
-    fun addSessions(sessions: List<SessionSummary>) {
-        for (session in sessions) _summaries[session.id] = session
-    }
-
     /** 将主机推送的列表类事件应用到内存缓存。 */
     fun apply(event: HostEventMessage) {
         when (event) {

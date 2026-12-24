@@ -209,8 +209,7 @@ fun SessionWorkbenchSheet(
 }
 
 /**
- * Reusable Workbench grid + bottom actions body shared between [SessionWorkbenchSheet]
- * (phone bottom sheet) and [SessionWorkbenchPane] (tablet 3rd column).
+ * Workbench grid + bottom actions body of [SessionWorkbenchSheet] (phone bottom sheet).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
