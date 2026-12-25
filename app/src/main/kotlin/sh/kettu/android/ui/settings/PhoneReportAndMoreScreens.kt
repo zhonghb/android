@@ -612,7 +612,7 @@ internal fun AboutSettingsSubScreen(
             }
 
             // 1.5 在线软件更新检查与安装入口
-            item(key = "about_update") {
+            if (app.updater.enabled) item(key = "about_update") {
                 val (statusTitle, statusSubtitle) = when (val s = updateState) {
                     is AppUpdateState.Checking ->
                         (if (zh) "正在检查更新…" else "Checking for updates…") to null

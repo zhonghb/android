@@ -372,29 +372,31 @@ fun FleetUpdateSheetContent(
             }
 
             // Local Android device section: installed last so remote dispatches are never interrupted.
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = KettuStrings.t("This device"),
-                    style = KettuType.section,
-                    color = colors.ink3,
-                )
-                LocalAndroidUpdateCard(
-                    state = localUpdateState,
-                    availableRelease = localAvailableRelease,
-                    remoteBusy = summary.overallPhase == FleetOverallPhase.Running ||
-                        summary.overallPhase == FleetOverallPhase.Checking,
-                    onInstall = {
-                        val state = localUpdateState
-                        when (state) {
-                            is AppUpdateState.Available -> app.updater.downloadAndInstall(state.release)
-                            is AppUpdateState.ReadyToInstall -> app.updater.retryInstall()
-                            is AppUpdateState.NeedsInstallPermission -> app.updater.openInstallPermissionSettings()
-                            is AppUpdateState.Failed -> app.updater.retryInstall()
-                            else -> localAvailableRelease?.let { app.updater.downloadAndInstall(it) }
-                        }
-                    },
-                    onCancelDownload = { app.updater.cancelDownload() },
-                )
+            if (app.updater.enabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = KettuStrings.t("This device"),
+                        style = KettuType.section,
+                        color = colors.ink3,
+                    )
+                    LocalAndroidUpdateCard(
+                        state = localUpdateState,
+                        availableRelease = localAvailableRelease,
+                        remoteBusy = summary.overallPhase == FleetOverallPhase.Running ||
+                            summary.overallPhase == FleetOverallPhase.Checking,
+                        onInstall = {
+                            val state = localUpdateState
+                            when (state) {
+                                is AppUpdateState.Available -> app.updater.downloadAndInstall(state.release)
+                                is AppUpdateState.ReadyToInstall -> app.updater.retryInstall()
+                                is AppUpdateState.NeedsInstallPermission -> app.updater.openInstallPermissionSettings()
+                                is AppUpdateState.Failed -> app.updater.retryInstall()
+                                else -> localAvailableRelease?.let { app.updater.downloadAndInstall(it) }
+                            }
+                        },
+                        onCancelDownload = { app.updater.cancelDownload() },
+                    )
+                }
             }
 
             // Collapsed skipped section (offline, up-to-date, legacy daemon with `kettu update` copy).

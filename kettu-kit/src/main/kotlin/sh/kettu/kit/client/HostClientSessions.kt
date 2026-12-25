@@ -230,6 +230,7 @@ suspend fun HostClient.delegate(
     mode: String? = null,
     title: String? = null,
     language: String? = null,
+    requestId: String? = null,
 ): SessionSummary = call(
     "sessions.delegate",
     buildJsonObject {
@@ -239,6 +240,7 @@ suspend fun HostClient.delegate(
         if (!mode.isNullOrBlank()) put("mode", mode)
         if (!title.isNullOrBlank()) put("title", title)
         if (!language.isNullOrBlank()) put("language", language)
+        if (requestId != null) put("requestId", requestId)
     },
 )
 
@@ -652,12 +654,14 @@ suspend fun HostClient.sideAsk(
     question: String,
     quote: String? = null,
     agentId: String? = null,
+    requestId: String? = null,
 ) {
     send("sessions.sideAsk", buildJsonObject {
         put("sessionId", sessionId)
         put("question", question)
         if (quote != null) put("quote", quote)
         if (agentId != null) put("agentId", agentId)
+        if (requestId != null) put("requestId", requestId)
     })
 }
 

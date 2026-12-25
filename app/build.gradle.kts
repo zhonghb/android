@@ -16,14 +16,16 @@ android {
         applicationId = "sh.kettu.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40
-        versionName = "0.0.40"
+        versionCode = 41
+        versionName = "0.0.41"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
         // True only in the build types the benches and the Baseline Profile generator install.
         buildConfigField("boolean", "BENCH", "false")
+        // Whether the app looks for its own new releases. The feed only has the official app.
+        buildConfigField("boolean", "SELF_UPDATE", "true")
     }
 
     buildTypes {
@@ -38,6 +40,7 @@ android {
         debug {
             applicationIdSuffix = ".future"
             versionNameSuffix = "-future"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
             isMinifyEnabled = false
         }
         // The build to install and share: shrunk like release, signed with the debug key and under
@@ -46,6 +49,7 @@ android {
             initWith(getByName("release"))
             applicationIdSuffix = ".future"
             versionNameSuffix = "-future"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
             // Every phone sold in the last years is arm64; the other ABIs only repeat WebRTC.

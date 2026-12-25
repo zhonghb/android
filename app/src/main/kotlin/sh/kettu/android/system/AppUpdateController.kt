@@ -272,6 +272,8 @@ class AppUpdateController internal constructor(
     private val notificationThrottleIntervalMs: Long = UpdateNotificationProgressThrottle.DEFAULT_MIN_INTERVAL_MS,
     autoCleanupOnInit: Boolean = true,
     autoRestoreOnInit: Boolean = true,
+    /** False in a build the update feed is not for: it never checks, offers, or installs a release. */
+    val enabled: Boolean = true,
 ) {
     constructor(
         context: Context,
@@ -295,6 +297,7 @@ class AppUpdateController internal constructor(
         isAppInForeground = isAppInForeground,
         autoCleanupOnInit = true,
         autoRestoreOnInit = true,
+        enabled = BuildConfig.SELF_UPDATE,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
@@ -325,7 +328,7 @@ class AppUpdateController internal constructor(
         foregroundHost.setTimeoutListener { generation ->
             onForegroundServiceTimeout(generation)
         }
-        if (autoRestoreOnInit) {
+        if (enabled && autoRestoreOnInit) {
             restorePersistedState()
         }
         if (autoCleanupOnInit) {
@@ -345,7 +348,7 @@ class AppUpdateController internal constructor(
                         file.delete()
                     } else if (file.name.startsWith("Kettu-") && file.name.endsWith(".apk")) {
                         val ver = file.name.removePrefix("Kettu-").removeSuffix(".apk")
-                        if (!AppUpdateHelper.isNewer(ver, current)) {
+                        if (!enabled || !AppUpdateHelper.isNewer(ver, current)) {
                             file.delete()
                         }
                     }
@@ -364,6 +367,7 @@ class AppUpdateController internal constructor(
      *   a strictly newer release is confirmed on the update feed.
      */
     fun checkForUpdates(manual: Boolean = false) {
+        if (!enabled) return
         var prevJob: Job? = null
         var checkJob: Job? = null
         synchronized(downloadLock) {
@@ -531,6 +535,7 @@ class AppUpdateController internal constructor(
     /** Open the update dialog (for example from the About screen or a notification tap). */
     fun openDialog() {
         foregroundHost.cancelResultNotification()
+        if (!enabled) return
         val known = _availableRelease.value
         if (_state.value is AppUpdateState.Idle && known != null) {
             _state.value = AppUpdateState.Available(known)

@@ -75,6 +75,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import sh.kettu.android.app.CountForms
 import sh.kettu.android.app.AppModel
 import sh.kettu.android.app.AppRoute
 import sh.kettu.android.app.HostModel
@@ -1589,8 +1590,11 @@ fun ArtifactsTabScreen(
             if (KettuStrings.isChinese()) {
                 "这些产物将移到「最近删除」保留 30 天。其中 $publishedCount 个已发布的链接在删除期间将无法访问。"
             } else {
-                val linkWord = if (publishedCount == 1) "1 published link" else "$publishedCount published links"
-                "They move to Recently deleted for 30 days. $linkWord will stop working while deleted."
+                CountForms.english(
+                    "They move to Recently deleted for 30 days. " +
+                        "%lld published {link|links} will stop working while deleted.",
+                    publishedCount,
+                )
             }
         } else {
             KettuStrings.t("They move to Recently deleted and stay there for 30 days before being removed for good.")
@@ -1635,7 +1639,7 @@ fun ArtifactsTabScreen(
                                     if (KettuStrings.isChinese()) {
                                         "已将 ${deleted.size} 个产物移到最近删除"
                                     } else {
-                                        "Moved ${deleted.size} artifacts to Recently deleted"
+                                        CountForms.english("Moved %lld {artifact|artifacts} to Recently deleted", deleted.size)
                                     }
                                 }
                                 app.showAsyncToast(

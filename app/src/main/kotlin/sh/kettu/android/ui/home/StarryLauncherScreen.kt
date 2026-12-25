@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import sh.kettu.android.app.AppModel
 import sh.kettu.android.app.AppRoute
@@ -118,6 +119,7 @@ import sh.kettu.android.ui.composer.ComposerBottomBackdrop
 import sh.kettu.android.ui.composer.ComposerSendFace
 import sh.kettu.android.ui.composer.KettuGlassComposerTray
 import sh.kettu.android.ui.composer.SendFace
+import sh.kettu.android.ui.hosts.DamagedPairingsCard
 import sh.kettu.android.ui.main.OverviewGlassActionButton
 import sh.kettu.android.ui.newsession.NewSessionScreen
 import sh.kettu.android.ui.requests.FloatingRequestBar
@@ -233,10 +235,16 @@ fun StarryLauncherScreen(
                                 onOpenProjectsTree = { onNavigate(AppRoute.ProjectsTree) },
                                 onOpenArtifacts = { onNavigate(AppRoute.ArtifactsList) },
                                 aboveComposerSlot = {
-                                    FloatingRequestBar(
-                                        app = app,
-                                        visible = true,
-                                    )
+                                    Column {
+                                        DamagedPairingsCard(
+                                            app.knownHostStore,
+                                            Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                        )
+                                        FloatingRequestBar(
+                                            app = app,
+                                            visible = true,
+                                        )
+                                    }
                                 },
                             )
                         }
@@ -455,18 +463,29 @@ private fun StarryBotsLauncherContent(
         sendingQuick = true
         scope.launch {
             val chatId = target.bot.defaultChat?.id ?: target.bot.defaultChatId ?: "main"
-            target.host.sendBotChat(
-                botId = target.bot.id,
-                chatId = chatId,
-                text = text,
-                content = listOf(UserContent.Text(text)),
-            ).onSuccess {
+            runCatching {
+                target.host.sendOnce.send(
+                    place = "launcher",
+                    to = target.bot.id,
+                    sent = listOf(chatId, text),
+                    arrived = { if (quickDraft.trim() == text) quickDraft = "" },
+                ) { requestId ->
+                    target.host.sendBotChat(
+                        botId = target.bot.id,
+                        chatId = chatId,
+                        text = text,
+                        content = listOf(UserContent.Text(text)),
+                        requestId = requestId,
+                    ).getOrThrow()
+                }
+            }.onSuccess {
                 quickDraft = ""
                 sendingQuick = false
                 onNavigate(AppRoute.BotChat(target.host.id, target.bot.id, chatId))
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 sendingQuick = false
-                app.showToast(err.message ?: KettuStrings.t("Action failed"))
+                app.showToast(target.host.sendFailureWords(err) ?: KettuStrings.t("Action failed"))
             }
         }
     }

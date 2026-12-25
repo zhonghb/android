@@ -76,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import sh.kettu.android.app.AppModel
@@ -261,6 +262,8 @@ fun BotPageScreen(
     var creatingChat by remember { mutableStateOf(false) }
     var launcherDraft by rememberSaveable(host.id, botId) { mutableStateOf("") }
     var launcherSending by remember { mutableStateOf(false) }
+    // A text whose send did not get through, and the chat made for it.
+    var launcherUnsent by rememberSaveable(host.id, botId) { mutableStateOf<Pair<String, String>?>(null) }
     var launcherAgentOverride by remember(host.id, botId) { mutableStateOf<String?>(null) }
     var launcherPicks by remember(host.id, botId) { mutableStateOf<Map<String, ConfigValue>>(emptyMap()) }
     var launcherProvider by remember(host.id, botId) { mutableStateOf<SessionProviderArg?>(null) }
@@ -508,27 +511,37 @@ fun BotPageScreen(
                 agentOptions = hostState.agentOptions,
                 preSessionProvider = launcherProvider,
             )
-            host.newBotChat(bot.id)
-                .onSuccess { created ->
+            runCatching {
+                // The same message sent again goes to the chat it was first sent to.
+                val chatId = launcherUnsent?.takeIf { it.first == text }?.second
+                    ?: host.newBotChat(bot.id).getOrThrow().chatId
+                launcherUnsent = text to chatId
+                host.sendOnce.send(
+                    place = "botPage",
+                    to = bot.id,
+                    sent = listOf(chatId, text, plan.start.toString()),
+                    arrived = { if (launcherDraft.trim() == text) launcherDraft = "" },
+                ) { requestId ->
                     host.sendBotChat(
                         botId = bot.id,
-                        chatId = created.chatId,
+                        chatId = chatId,
                         text = text,
                         content = listOf(UserContent.Text(text)),
                         start = plan.start,
-                    ).onSuccess {
-                        launcherDraft = ""
-                        launcherSending = false
-                        onNavigate(AppRoute.BotChat(host.id, bot.id, created.chatId))
-                    }.onFailure { err ->
-                        launcherSending = false
-                        app.showToast(err.message ?: KettuStrings.t("Failed to start chat"))
-                    }
+                        requestId = requestId,
+                    ).getOrThrow()
                 }
-                .onFailure { err ->
-                    launcherSending = false
-                    app.showToast(err.message ?: KettuStrings.t("Failed to start chat"))
-                }
+                chatId
+            }.onSuccess { chatId ->
+                launcherUnsent = null
+                launcherDraft = ""
+                launcherSending = false
+                onNavigate(AppRoute.BotChat(host.id, bot.id, chatId))
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                launcherSending = false
+                app.showToast(host.sendFailureWords(err) ?: KettuStrings.t("Failed to start chat"))
+            }
         }
     }
 

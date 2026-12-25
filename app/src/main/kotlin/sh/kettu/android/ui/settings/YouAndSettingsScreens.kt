@@ -1582,41 +1582,43 @@ fun YouScreen(
                         onClick = { onNavigate(AppRoute.YouPage(YouSubPage.WhatsNew)) },
                     )
                     SettingsRowDivider()
-                    SettingsItemRow(
-                        title = if (KettuStrings.isChinese()) "检查更新" else "Check for updates",
-                        subtitle = when {
-                            availableUpdate != null -> if (KettuStrings.isChinese()) {
-                                "发现新版本 v${availableUpdate!!.version}"
-                            } else {
-                                "v${availableUpdate!!.version} is ready"
-                            }
-                            updateState is sh.kettu.android.system.AppUpdateState.Checking ->
-                                if (KettuStrings.isChinese()) "正在检查新版本…" else "Checking…"
-                            updateState is sh.kettu.android.system.AppUpdateState.UpToDate ->
-                                if (KettuStrings.isChinese()) "已是最新版本" else "Up to date"
-                            else -> null
-                        },
-                        icon = KettuIcon.Download,
-                        iconTint = if (availableUpdate != null) colors.primaryInk else colors.iconInk,
-                        trailing = if (availableUpdate != null) {
-                            {
-                                KettuTag(
-                                    text = "v${availableUpdate!!.version}",
-                                    color = colors.primaryInk,
-                                    background = colors.primaryBg,
-                                )
-                            }
-                        } else null,
-                        showChevron = true,
-                        onClick = {
-                            if (availableUpdate != null) {
-                                app.updater.openDialog()
-                            } else {
-                                app.updater.checkForUpdates(manual = true)
-                            }
-                        },
-                    )
-                    SettingsRowDivider()
+                    if (app.updater.enabled) {
+                        SettingsItemRow(
+                            title = if (KettuStrings.isChinese()) "检查更新" else "Check for updates",
+                            subtitle = when {
+                                availableUpdate != null -> if (KettuStrings.isChinese()) {
+                                    "发现新版本 v${availableUpdate!!.version}"
+                                } else {
+                                    "v${availableUpdate!!.version} is ready"
+                                }
+                                updateState is sh.kettu.android.system.AppUpdateState.Checking ->
+                                    if (KettuStrings.isChinese()) "正在检查新版本…" else "Checking…"
+                                updateState is sh.kettu.android.system.AppUpdateState.UpToDate ->
+                                    if (KettuStrings.isChinese()) "已是最新版本" else "Up to date"
+                                else -> null
+                            },
+                            icon = KettuIcon.Download,
+                            iconTint = if (availableUpdate != null) colors.primaryInk else colors.iconInk,
+                            trailing = if (availableUpdate != null) {
+                                {
+                                    KettuTag(
+                                        text = "v${availableUpdate!!.version}",
+                                        color = colors.primaryInk,
+                                        background = colors.primaryBg,
+                                    )
+                                }
+                            } else null,
+                            showChevron = true,
+                            onClick = {
+                                if (availableUpdate != null) {
+                                    app.updater.openDialog()
+                                } else {
+                                    app.updater.checkForUpdates(manual = true)
+                                }
+                            },
+                        )
+                        SettingsRowDivider()
+                    }
                     SettingsItemRow(
                         title = KettuStrings.t("About Kettu"),
                         icon = KettuIcon.Info,
