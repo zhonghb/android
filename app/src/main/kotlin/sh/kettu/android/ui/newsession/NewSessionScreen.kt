@@ -117,6 +117,7 @@ import sh.kettu.android.app.MarketTabKind
 import sh.kettu.android.app.NewSessionTarget
 import sh.kettu.android.app.SessionRef
 import sh.kettu.android.app.TaskRef
+import sh.kettu.android.app.modelOrigin
 import sh.kettu.android.theme.AgentMark
 import sh.kettu.android.theme.HostSystemIcon
 import sh.kettu.android.theme.KettuIcon
@@ -2561,11 +2562,17 @@ private fun NewSessionComposerBar(
                             val activeNewProvRecord = activeNewProv?.let { ap ->
                                 selectedHostState?.providers?.firstOrNull { it.id == ap.providerId }
                             }
-                            val activeNewProvName = activeNewProv?.let { activeNewProvRecord?.name ?: it.providerId }
                             val activeNewProvModel = activeNewProv?.let { ap ->
                                 AgentProviderRouting.displayModelName(
                                     ap.model,
                                     activeNewProvRecord?.models?.firstOrNull { it.id == ap.model }?.name,
+                                )
+                            }
+                            val modelOrigin = if (activeNewProv == null && agentOfficialDisabled) null else {
+                                selectedHostState?.modelOrigin(
+                                    effectiveAgentId!!,
+                                    activeNewProv,
+                                    pillsState.modelSheetOptions,
                                 )
                             }
                             val displayModelName = when {
@@ -2575,7 +2582,7 @@ private fun NewSessionComposerBar(
                                     ?: selectedHostState?.agents?.firstOrNull { it.id == effectiveAgentId }?.name
                                     ?: effectiveAgentId!!
                             }
-                            val effectiveNewSpeed = if (activeNewProvName != null || agentOfficialDisabled) null else modelPill?.activeSpeed
+                            val effectiveNewSpeed = if (activeNewProv != null || agentOfficialDisabled) null else modelPill?.activeSpeed
                             val effectiveEffortLabel = if (agentOfficialDisabled && activeNewProv == null) null else modelPill?.effortLabel
                             val effectiveUltracodeOn = if (agentOfficialDisabled && activeNewProv == null) false else modelPill?.ultracodeOn == true
                             BoxWithConstraints(
@@ -2587,7 +2594,7 @@ private fun NewSessionComposerBar(
                                     ModelComposerPill(
                                         agentId = effectiveAgentId!!,
                                         modelName = displayModelName,
-                                        providerName = activeNewProvName,
+                                        origin = modelOrigin,
                                         activeSpeed = effectiveNewSpeed,
                                         effortLabel = effectiveEffortLabel,
                                         ultracodeOn = effectiveUltracodeOn,

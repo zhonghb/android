@@ -86,6 +86,7 @@ import sh.kettu.android.app.HostUiState
 import sh.kettu.android.app.KettuStrings
 import sh.kettu.android.app.SessionRef
 import sh.kettu.android.app.buildBotChatStart
+import sh.kettu.android.app.modelOrigin
 import sh.kettu.android.app.resolveBotActiveModelLabel
 import sh.kettu.android.app.resolveBotComposerOptions
 import sh.kettu.android.app.resolveBotModeOption
@@ -457,9 +458,6 @@ fun BotPageScreen(
     val activeLauncherProviderRecord = remember(activeLauncherProvider, hostState.providers) {
         activeLauncherProvider?.let { ap -> hostState.providers.firstOrNull { it.id == ap.providerId } }
     }
-    val activeLauncherProviderName = remember(activeLauncherProvider, activeLauncherProviderRecord) {
-        activeLauncherProvider?.let { activeLauncherProviderRecord?.name ?: it.providerId }
-    }
     val activeLauncherProviderModelName = remember(activeLauncherProvider, activeLauncherProviderRecord) {
         activeLauncherProvider?.let { ap ->
             AgentProviderRouting.displayModelName(
@@ -468,22 +466,37 @@ fun BotPageScreen(
             )
         }
     }
+    val hideOfficialLauncherModelLabel = composerOfficialDisabled && activeLauncherProvider == null
+    val activeLauncherModelOrigin = remember(
+        hostState,
+        composerAgentId,
+        activeLauncherProvider,
+        composerModelOptions,
+    ) {
+        hostState.modelOrigin(composerAgentId, activeLauncherProvider, composerModelOptions)
+    }.takeUnless { hideOfficialLauncherModelLabel }
     val defaultModelLabel = remember(
         bot,
         composerModelOptions,
         composerAgentDisplayName,
         composerAgentId,
         activeLauncherProviderModelName,
+        hideOfficialLauncherModelLabel,
     ) {
-        activeLauncherProviderModelName ?: resolveBotActiveModelLabel(
-            bot = bot,
-            options = composerModelOptions,
-            agentDisplayName = composerAgentDisplayName,
-            effectiveAgentId = composerAgentId,
-        )
+        activeLauncherProviderModelName
+            ?: if (hideOfficialLauncherModelLabel) {
+                KettuStrings.t("No sources")
+            } else {
+                resolveBotActiveModelLabel(
+                    bot = bot,
+                    options = composerModelOptions,
+                    agentDisplayName = composerAgentDisplayName,
+                    effectiveAgentId = composerAgentId,
+                )
+            }
     }
-    val activeEffortLabel = remember(composerModelOptions, activeLauncherProvider) {
-        if (activeLauncherProvider != null) {
+    val activeEffortLabel = remember(composerModelOptions, hideOfficialLauncherModelLabel) {
+        if (hideOfficialLauncherModelLabel) {
             null
         } else {
             composerModelOptions
@@ -491,8 +504,8 @@ fun BotPageScreen(
                 ?.let { shownEffortLabel(it) }
         }
     }
-    val activeSpeedVal = remember(composerModelOptions, activeLauncherProvider) {
-        if (activeLauncherProvider != null) null else composerModelOptions.activeSpeed()
+    val activeSpeedVal = remember(composerModelOptions, activeLauncherProvider, hideOfficialLauncherModelLabel) {
+        if (activeLauncherProvider != null || hideOfficialLauncherModelLabel) null else composerModelOptions.activeSpeed()
     }
     val totalTasksCount = runningTasksCount + waitingTasksCount + taskSections.queued.size
     val totalFilesCount = spaceList?.totalFileCount ?: 0
@@ -1041,7 +1054,7 @@ fun BotPageScreen(
                                     ModelComposerPill(
                                         agentId = composerAgentId,
                                         modelName = defaultModelLabel,
-                                        providerName = activeLauncherProviderName,
+                                        origin = activeLauncherModelOrigin,
                                         activeSpeed = activeSpeedVal,
                                         effortLabel = activeEffortLabel,
                                         ultracodeOn = false,

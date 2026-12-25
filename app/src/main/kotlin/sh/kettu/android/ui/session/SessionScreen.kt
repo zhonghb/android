@@ -134,7 +134,14 @@ import sh.kettu.android.theme.ThemeBackgroundLayer
 import sh.kettu.android.theme.tabular
 import sh.kettu.android.ui.common.AnswerPause
 import sh.kettu.android.ui.common.LocalThreadRefs
+import sh.kettu.android.ui.subagents.SubagentInfoSheet
+import sh.kettu.android.ui.subagents.SubagentPageBar
 import sh.kettu.kit.model.KettuThemeBackgroundRegion
+import sh.kettu.kit.model.PinMenuSpec
+import sh.kettu.kit.model.PinPlace
+import sh.kettu.kit.model.PinPlaceOption
+import sh.kettu.kit.model.PinTargetKind
+import sh.kettu.kit.model.buildPinMenuSpec
 import sh.kettu.android.ui.bots.BotChangeTimelineCard
 import sh.kettu.android.ui.bots.BotDispatchCard
 import sh.kettu.android.ui.bots.BotHandoffRow
@@ -167,7 +174,11 @@ import sh.kettu.android.ui.common.LocalKettuHazeState
 import sh.kettu.android.ui.common.collectSessionProjectRoots
 import sh.kettu.android.ui.common.collectSliceAsState
 import sh.kettu.android.ui.common.ModalBottomSheet
+import sh.kettu.android.ui.common.PinActionRunner
+import sh.kettu.android.ui.common.PinPlacesBottomSheet
+import sh.kettu.android.ui.common.PinSheetRequest
 import sh.kettu.android.ui.common.PlanProgressRing
+import sh.kettu.android.ui.common.showsComputerPinPlace
 import sh.kettu.android.ui.common.SessionIdCopyActions
 import sh.kettu.android.ui.common.ViewerImage
 import sh.kettu.android.ui.common.bottomSafeWithImePadding
@@ -847,7 +858,9 @@ fun SessionScreen(
     }
 
     // 各类菜单、弹窗与状态
+    val showComputerPlace by app.state.collectSliceAsState { it.showsComputerPinPlace() }
     var showTitleMenu by remember { mutableStateOf(false) }
+    var pinSheetRequest by remember { mutableStateOf<PinSheetRequest?>(null) }
     var showPanelsSheet by remember { mutableStateOf(false) }
     var showOutlineSheet by remember { mutableStateOf(false) }
     var showBranchesSheet by remember { mutableStateOf(false) }
@@ -2262,6 +2275,17 @@ fun SessionScreen(
                     // Bottom interactive tray: RequestDock (including direct bot_work approval per #4795) vs legacy fallback bar vs Archived vs Subagent read-only vs BotWork watch-only bar vs ComposerTray
                     if (openFailure == null) {
                         val botHomeOnline = botHomeState.effectiveLinkVisual() == HostLinkVisual.Online
+                        val subagentBar: @Composable () -> Unit = {
+                            SubagentPageBar(
+                                sessionModel = sessionModel,
+                                host = host,
+                                isOnline = isOnline,
+                                onOpenInfo = { showSessionInfo = true },
+                                onOpenParent = parentId?.let { pid ->
+                                    { onNavigate(AppRoute.Session(SessionRef(host.id, pid))) }
+                                },
+                            )
+                        }
                         Box(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -2361,6 +2385,8 @@ fun SessionScreen(
                                     onSelectDecisionOption = { entryId, optId -> decisionSelections[entryId] = optId },
                                     onOpenDecisionCompare = { entry -> comparingDecision = entry },
                                 )
+                                // Its bar stays under what it asks, with Stop.
+                                if (isSubagent && !isArchived) subagentBar()
                             }
                         } else if (isBotWorkSession && botSessionRef != null && botWorkFallbackRequests.isNotEmpty()) {
                             val firstRestricted = botWorkFallbackRequests.first()
@@ -2405,16 +2431,7 @@ fun SessionScreen(
                                 surfaceColor = colors.app,
                                 applyBottomInsets = true,
                             ) {
-                                SubagentBottomBar(
-                                    agentName = currentAgent?.name ?: agentId,
-                                    isRunning = sessionState.isRunning,
-                                    isOnline = isOnline,
-                                    toolCount = sessionState.entries.count { it is ThreadEntry.Tool },
-                                    onStop = { sessionModel.stopTurn() },
-                                    onOpenParent = parentId?.let { pid ->
-                                        { onNavigate(AppRoute.Session(SessionRef(host.id, pid))) }
-                                    },
-                                )
+                                subagentBar()
                             }
                         } else if (isBotWorkSession && botSessionRef != null) {
                             ComposerBottomBackdrop(
@@ -2467,6 +2484,18 @@ fun SessionScreen(
 
     if (showTitleMenu) {
         val isUnread = summary?.isUnread == true
+        val isSubSession = (summary?.parentId ?: view?.parentId) != null
+        val canPinSession = !isSubSession &&
+            !isSubagent &&
+            summary?.isBotWork != true &&
+            summary?.isBotMain != true
+        val sessionPinSpec = buildPinMenuSpec(
+            kind = if (summary?.scratch == true) PinTargetKind.SCRATCH_SESSION else PinTargetKind.SESSION,
+            isPinned = summary?.isPinned == true,
+            rawScope = summary?.pinScope,
+            showComputerPlace = showComputerPlace,
+            hostSupportsSidebarPins = hostState.supportsSidebarPins,
+        )
         SessionTitleMenuSheet(
             title = title,
             summary = summary,
@@ -2476,9 +2505,11 @@ fun SessionScreen(
             isRunning = sessionState.isRunning,
             lastTurnFailed = lastTurnFailed,
             archived = isArchived,
-            subSession = (summary?.parentId ?: view?.parentId) != null,
+            subSession = isSubSession,
             isSubagent = isSubagent,
             isUnread = isUnread,
+            canPin = canPinSession,
+            pinSpec = sessionPinSpec,
             hasOutline = outlineEntries.isNotEmpty(),
             hasBranches = branchesResult?.hasBranches == true,
             branchCount = branchesResult?.branchCount ?: 0,
@@ -2576,9 +2607,58 @@ fun SessionScreen(
                 showTitleMenu = false
                 showSessionInfo = true
             },
-            onTogglePin = {
+            onOpenPinPlaces = {
                 showTitleMenu = false
-                host.togglePinSession(sessionRef.sessionId, summary?.isPinned != true)
+                val placesSpec = when (sessionPinSpec) {
+                    is PinMenuSpec.Places -> sessionPinSpec
+                    is PinMenuSpec.PlainToggle -> PinMenuSpec.Places(
+                        options = listOf(
+                            PinPlaceOption(
+                                place = sessionPinSpec.targetPlace,
+                                selected = sessionPinSpec.isPinned,
+                                enabled = true,
+                            ),
+                        ),
+                        showUnpin = sessionPinSpec.isPinned,
+                        currentPlace = if (sessionPinSpec.isPinned) sessionPinSpec.targetPlace else null,
+                    )
+                }
+                pinSheetRequest = PinSheetRequest(
+                    title = title,
+                    hostName = hostState.name,
+                    spec = placesSpec,
+                    onPickPlace = { place ->
+                        PinActionRunner.pinSession(
+                            app = app,
+                            host = host,
+                            sessionId = sessionRef.sessionId,
+                            place = place,
+                            showComputerPlace = showComputerPlace,
+                            alwaysShowToast = true,
+                        )
+                    },
+                    onUnpin = {
+                        PinActionRunner.pinSession(
+                            app = app,
+                            host = host,
+                            sessionId = sessionRef.sessionId,
+                            place = null,
+                            showComputerPlace = showComputerPlace,
+                            alwaysShowToast = true,
+                        )
+                    },
+                )
+            },
+            onPinDirect = { place ->
+                showTitleMenu = false
+                PinActionRunner.pinSession(
+                    app = app,
+                    host = host,
+                    sessionId = sessionRef.sessionId,
+                    place = place,
+                    showComputerPlace = showComputerPlace,
+                    alwaysShowToast = true,
+                )
             },
             onToggleArchive = {
                 showTitleMenu = false
@@ -2604,6 +2684,13 @@ fun SessionScreen(
                 showDeleteConfirm = true
             },
             onDismiss = { showTitleMenu = false },
+        )
+    }
+
+    pinSheetRequest?.let { request ->
+        PinPlacesBottomSheet(
+            request = request,
+            onDismiss = { pinSheetRequest = null },
         )
     }
 
@@ -2743,7 +2830,8 @@ fun SessionScreen(
     if (editFacts != null) {
         EditFromHereDialog(
             facts = editFacts,
-            cacheExpiry = knownPromptCacheExpiry(view, currentAgent?.account),
+            cacheExpiry = knownPromptCacheExpiry(view, currentAgent?.account)
+                ?.onPhoneClock(hostState.clockOffsetMs),
             onDismiss = { pendingEditFacts = null },
             onConfirm = {
                 pendingEditFacts = null
@@ -2783,7 +2871,9 @@ fun SessionScreen(
         )
     }
 
-    if (showSessionInfo) {
+    if (showSessionInfo && isSubagent) {
+        SubagentInfoSheet(sessionModel = sessionModel, host = host, onDismiss = { showSessionInfo = false })
+    } else if (showSessionInfo) {
         SessionInfoSheet(
             sessionModel = sessionModel,
             host = host,
@@ -3247,6 +3337,8 @@ private fun SessionTitleMenuSheet(
     subSession: Boolean,
     isSubagent: Boolean,
     isUnread: Boolean,
+    canPin: Boolean,
+    pinSpec: PinMenuSpec,
     hasOutline: Boolean,
     hasBranches: Boolean,
     branchCount: Int,
@@ -3267,7 +3359,8 @@ private fun SessionTitleMenuSheet(
     onFind: () -> Unit,
     onOpenSideChat: () -> Unit,
     onSessionInfo: () -> Unit,
-    onTogglePin: () -> Unit,
+    onOpenPinPlaces: () -> Unit,
+    onPinDirect: (PinPlace?) -> Unit,
     onToggleArchive: () -> Unit,
     onDetachFromBot: (() -> Unit)? = null,
     onDelete: () -> Unit,
@@ -3333,13 +3426,26 @@ private fun SessionTitleMenuSheet(
                 MenuSheetRow(KettuIcon.Refresh, KettuStrings.t("Retry"), enabled = isOnline, onClick = onRetry)
             }
             MenuSheetRow(KettuIcon.Rename, KettuStrings.t("Rename session"), enabled = isOnline, onClick = onRename)
-            if (!subSession) {
-                MenuSheetRow(
-                    icon = if (summary?.isPinned == true) KettuIcon.Unpin else KettuIcon.Pin,
-                    label = if (summary?.isPinned == true) KettuStrings.t("Unpin session") else KettuStrings.t("Pin session"),
-                    enabled = isOnline,
-                    onClick = onTogglePin,
-                )
+            if (canPin) {
+                when (pinSpec) {
+                    is PinMenuSpec.PlainToggle -> {
+                        MenuSheetRow(
+                            icon = if (pinSpec.isPinned) KettuIcon.Unpin else KettuIcon.Pin,
+                            label = if (pinSpec.isPinned) KettuStrings.t("Unpin") else KettuStrings.t("Pin"),
+                            enabled = isOnline,
+                            onClick = { onPinDirect(if (pinSpec.isPinned) null else pinSpec.targetPlace) },
+                        )
+                    }
+                    is PinMenuSpec.Places -> {
+                        MenuSheetRow(
+                            icon = KettuIcon.Pin,
+                            label = KettuStrings.t("Pin"),
+                            enabled = isOnline,
+                            trailingIcon = KettuIcon.ChevronRight,
+                            onClick = onOpenPinPlaces,
+                        )
+                    }
+                }
             }
             MenuSheetRow(
                 icon = if (isUnread) KettuIcon.MailOpen else KettuIcon.Mail,
@@ -3407,78 +3513,13 @@ private fun SessionTitleMenuSheet(
     }
 }
 
-/** Read-only bottom bar shown on subagent sessions (`g4-thread`, `android#178` unified AiChat02 icon). */
-@Composable
-private fun SubagentBottomBar(
-    agentName: String,
-    isRunning: Boolean,
-    isOnline: Boolean,
-    toolCount: Int,
-    onStop: () -> Unit,
-    onOpenParent: (() -> Unit)?,
-) {
-    val colors = Palette.colors
-    val shape = RoundedCornerShape(22.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .kettuGlass(shape = shape, style = KettuGlassStyle.Tray)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (isRunning) {
-            DotMatrix(size = 14.dp, color = colors.fox, animated = true)
-        } else {
-            KettuIconView(icon = KettuIcon.Subagent, size = 16.dp, tint = colors.ink2)
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(
-                text = if (isRunning) {
-                    KettuStrings.tf("%@ is running…", agentName)
-                } else {
-                    KettuStrings.t("Subagent · Read-only")
-                },
-                style = KettuType.facts.copy(fontWeight = FontWeight.Medium),
-                color = colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (toolCount > 0) {
-                Text(
-                    text = KettuStrings.tf("%lld tool calls", toolCount),
-                    style = KettuType.tag.tabular,
-                    color = colors.ink3,
-                )
-            }
-        }
-        if (isRunning) {
-            KettuButton(
-                text = KettuStrings.t("Stop"),
-                style = KettuButtonStyle.Danger,
-                icon = KettuIcon.Stop,
-                compact = true,
-                enabled = isOnline,
-                onClick = onStop,
-            )
-        } else if (onOpenParent != null) {
-            KettuButton(
-                text = KettuStrings.t("Parent"),
-                style = KettuButtonStyle.Subtle,
-                compact = true,
-                onClick = onOpenParent,
-            )
-        }
-    }
-}
-
 @Composable
 private fun MenuSheetRow(
     icon: KettuIcon,
     label: String,
     tint: Color = Palette.colors.ink,
     enabled: Boolean = true,
+    trailingIcon: KettuIcon? = null,
     onClick: () -> Unit,
 ) {
     val colors = Palette.colors
@@ -3502,6 +3543,13 @@ private fun MenuSheetRow(
             color = if (enabled) tint else colors.disabled,
             modifier = Modifier.weight(1f),
         )
+        if (trailingIcon != null) {
+            KettuIconView(
+                icon = trailingIcon,
+                size = 14.dp,
+                tint = if (enabled) colors.faint else colors.disabled,
+            )
+        }
     }
 }
 
