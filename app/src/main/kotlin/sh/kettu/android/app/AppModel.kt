@@ -1437,7 +1437,10 @@ class AppModel(val context: Context) {
     /** Controls whether phone home uses the centered starry launcher (`true`) or classic 4-tab project tree (`false`). */
     fun setUseStarryLauncher(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_USE_STARRY_LAUNCHER, enabled).apply()
-        _state.update { it.copy(useStarryLauncher = enabled) }
+        // The launcher takes the place of the Sessions tab, so turning it on from another one goes there.
+        _state.update {
+            it.copy(useStarryLauncher = enabled, section = if (enabled) AppSection.Sessions else it.section)
+        }
     }
 
     /** 切换语言（跟随系统 / English / 简体中文）；仅在生效展示语言真正变化时触发全量重组与系统刷新。 */

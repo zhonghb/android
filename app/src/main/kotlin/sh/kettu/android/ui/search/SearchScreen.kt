@@ -1390,6 +1390,16 @@ private fun buildSettingsIndex(
     )
     add(
         SettingIndexEntry(
+            id = "set/launcher",
+            title = if (KettuStrings.isChinese()) "星空启动台" else "Starry launcher",
+            subtitle = if (KettuStrings.isChinese()) "你 › 外观 › 首页与导航" else "You › Appearance › Home & Navigation",
+            keywords = listOf("starry", "launcher", "home", "theme", "galaxy", "星空", "银河", "首页", "启动", "主题"),
+            icon = KettuIcon.Sparkles,
+            route = AppRoute.YouPage(YouSubPage.Appearance),
+        ),
+    )
+    add(
+        SettingIndexEntry(
             id = "set/appicon",
             title = KettuStrings.t("App icon"),
             subtitle = KettuStrings.t("You › Choose Kettu icon style"),

@@ -1476,6 +1476,18 @@ fun YouScreen(
                     )
                     SettingsRowDivider()
                     SettingsItemRow(
+                        title = if (KettuStrings.isChinese()) "星空启动台" else "Starry launcher",
+                        icon = KettuIcon.Sparkles,
+                        trailing = {
+                            KettuSwitch(
+                                checked = ui.useStarryLauncher,
+                                onCheckedChange = { app.setUseStarryLauncher(it) },
+                            )
+                        },
+                        onClick = { app.setUseStarryLauncher(!ui.useStarryLauncher) },
+                    )
+                    SettingsRowDivider()
+                    SettingsItemRow(
                         title = KettuStrings.t("App icon"),
                         icon = KettuIcon.Apps,
                         trailing = {
@@ -4258,6 +4270,50 @@ private fun AppearanceSettingsSubScreen(
                 }
             }
 
+            // 0.5 首页样式（星空居中启动台 vs 经典项目树）与底部导航栏标签开关
+            item(key = "home_style_and_nav") {
+                SettingsGroupSection(
+                    header = if (KettuStrings.isChinese()) "首页与导航" else "Home & Navigation",
+                    footer = if (ui.useStarryLauncher && !colors.isDark) {
+                        if (KettuStrings.isChinese()) {
+                            "现在是浅色外观，看不到银河背景；在下面的颜色模式里选「深色」就会显示。"
+                        } else {
+                            "The Milky Way only shows in dark mode. Choose Dark under Color mode below."
+                        }
+                    } else if (KettuStrings.isChinese()) {
+                        "星空启动台以居中聚焦方式整合会话与 Bots；也可随时切回经典 4-Tab 项目树布局。"
+                    } else {
+                        "Starry Launcher puts focused Sessions & Bots front and center, or switch back to the classic 4-tab project tree anytime."
+                    },
+                ) {
+                    SettingsItemRow(
+                        title = if (KettuStrings.isChinese()) "星空启动台" else "Starry launcher",
+                        icon = KettuIcon.Sparkles,
+                        trailing = {
+                            KettuSwitch(
+                                checked = ui.useStarryLauncher,
+                                onCheckedChange = { app.setUseStarryLauncher(it) },
+                            )
+                        },
+                        onClick = { app.setUseStarryLauncher(!ui.useStarryLauncher) },
+                    )
+                    if (!ui.useStarryLauncher) {
+                        SettingsRowDivider()
+                        SettingsItemRow(
+                            title = if (KettuStrings.isChinese()) "底部导航栏显示文字" else "Show tab bar labels",
+                            icon = KettuIcon.Layers,
+                            trailing = {
+                                KettuSwitch(
+                                    checked = ui.showTabBarLabels,
+                                    onCheckedChange = { app.setShowTabBarLabels(it) },
+                                )
+                            },
+                            onClick = { app.setShowTabBarLabels(!ui.showTabBarLabels) },
+                        )
+                    }
+                }
+            }
+
             // 1. Single streamlined Theme row navigating directly to Marketplace > Installed > Themes
             item(key = "app_theme_row") {
                 val themeFooter = if (pinnedMode != null) {
@@ -4489,44 +4545,6 @@ private fun AppearanceSettingsSubScreen(
                         onSelect = { pref -> themeStore.setFontPreference(pref) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-            }
-
-            // 3. 首页样式（星空居中启动台 vs 经典项目树）与底部导航栏标签开关
-            item(key = "home_style_and_nav") {
-                SettingsGroupSection(
-                    header = if (KettuStrings.isChinese()) "首页与导航" else "Home & Navigation",
-                    footer = if (KettuStrings.isChinese()) {
-                        "星空启动台以居中聚焦方式整合会话与 Bots；也可随时切回经典 4-Tab 项目树布局。"
-                    } else {
-                        "Starry Launcher puts focused Sessions & Bots front and center, or switch back to the classic 4-tab project tree anytime."
-                    },
-                ) {
-                    SettingsItemRow(
-                        title = if (KettuStrings.isChinese()) "星空居中启动台" else "Starry Launcher Home",
-                        icon = KettuIcon.Sparkles,
-                        trailing = {
-                            KettuSwitch(
-                                checked = ui.useStarryLauncher,
-                                onCheckedChange = { app.setUseStarryLauncher(it) },
-                            )
-                        },
-                        onClick = { app.setUseStarryLauncher(!ui.useStarryLauncher) },
-                    )
-                    if (!ui.useStarryLauncher) {
-                        SettingsRowDivider()
-                        SettingsItemRow(
-                            title = if (KettuStrings.isChinese()) "底部导航栏显示文字" else "Show tab bar labels",
-                            icon = KettuIcon.Layers,
-                            trailing = {
-                                KettuSwitch(
-                                    checked = ui.showTabBarLabels,
-                                    onCheckedChange = { app.setShowTabBarLabels(it) },
-                                )
-                            },
-                            onClick = { app.setShowTabBarLabels(!ui.showTabBarLabels) },
-                        )
-                    }
                 }
             }
 

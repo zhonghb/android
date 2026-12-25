@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -142,7 +143,9 @@ import sh.kettu.android.ui.common.rememberLazyListScrolledState
 import sh.kettu.android.ui.hosts.DamagedPairingsCard
 import sh.kettu.android.ui.hosts.PendingPairingBanner
 import sh.kettu.android.ui.main.ComputerDot
+import sh.kettu.android.ui.main.TabletLayoutMode
 import sh.kettu.android.ui.main.pickerConnection
+import sh.kettu.android.ui.main.resolveTabletLayoutMode
 import sh.kettu.android.ui.overview.computeOverviewReadyCountForNodes
 import sh.kettu.android.ui.overview.nextOverviewReadyExpiryMs
 import sh.kettu.android.ui.projects.EditProjectSheet
@@ -237,8 +240,11 @@ private fun HomeGreetingHeaderSlot(
     }
     val requestAgents = remember(scopedNeeds) { scopedNeeds.flatMap { it.agentIds } }
     val profileName = (accountStatus as? AccountStatus.SignedIn)?.account?.profile?.name
+    val usesLauncher by app.state.collectSliceAsState { it.useStarryLauncher }
+    val isPhone = resolveTabletLayoutMode(LocalConfiguration.current.screenWidthDp.dp) == TabletLayoutMode.Compact
 
     HomeGreetingHeader(
+        onOpenLauncher = if (isPhone && !usesLauncher) ({ app.setUseStarryLauncher(true) }) else null,
         chosenState = chosenState,
         profileName = profileName,
         isEmpty = isEmpty,
@@ -1391,6 +1397,8 @@ fun HomeScreen(
 
 @Composable
 private fun HomeGreetingHeader(
+    /** Goes back to the starry launcher; null where it is on already, or the window has none. */
+    onOpenLauncher: (() -> Unit)?,
     chosenState: HostUiState?,
     profileName: String?,
     isEmpty: Boolean,
@@ -1417,13 +1425,28 @@ private fun HomeGreetingHeader(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            text = titleText,
-            style = KettuType.hello,
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = titleText,
+                style = KettuType.hello,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onOpenLauncher != null) {
+                KettuButton(
+                    text = if (KettuStrings.isChinese()) "星空首页" else "Starry home",
+                    onClick = onOpenLauncher,
+                    icon = KettuIcon.Sparkles,
+                    style = KettuButtonStyle.Subtle,
+                    compact = true,
+                )
+            }
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
