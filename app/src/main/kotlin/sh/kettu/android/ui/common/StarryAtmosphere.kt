@@ -47,6 +47,8 @@ import kotlinx.coroutines.delay
 import sh.kettu.android.R
 import sh.kettu.android.theme.LocalProtectedSurface
 import sh.kettu.android.theme.Palette
+import sh.kettu.android.theme.ThemeBackgroundLayer
+import sh.kettu.kit.model.KettuThemeBackgroundRegion
 import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 import kotlin.math.PI
@@ -118,7 +120,8 @@ internal object GalaxyArtwork {
 /**
  * Full-bleed starry Milky Way galaxy backdrop for the Centered Launcher Home & Bot Focused Launcher.
  * Renders the warm-stardust Milky Way artwork fading seamlessly into deep-space obsidian at the
- * lower half in dark mode, and degrades to a soft neutral atmospheric wash in light mode.
+ * lower half in dark mode, and uses Kettu's clean original native light ground ([KettuColors.app]
+ * plus any active theme's window background layer) in light mode.
  */
 @Composable
 fun StarryGalaxyBackdrop(
@@ -161,18 +164,9 @@ fun StarryGalaxyBackdrop(
                     ),
             )
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.00f to Color(0xFFE7EDF8),
-                            0.28f to Color(0xFFF6F4F0),
-                            0.60f to colors.app,
-                            1.00f to colors.app,
-                        ),
-                    ),
-            )
+            // Preserve Kettu's original clean native light background (`colors.app`, #FFFFFF by
+            // default) and layer any custom light theme package window backdrop cleanly on top.
+            ThemeBackgroundLayer(region = KettuThemeBackgroundRegion.WINDOW)
         }
     }
 }
@@ -242,31 +236,39 @@ fun StarryGlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Palette.colors
-    val cardTint = if (colors.isDark) {
-        StarryTokens.DarkGlassCardTint.copy(alpha = if (warmFocusBorder) 0.52f else 0.44f)
-    } else {
-        Color.White.copy(alpha = 0.72f)
-    }
     val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    val warmOverlayMod = if (warmFocusBorder && colors.isDark) {
-        Modifier.border(0.9.dp, StarryTokens.WarmCardRimBrush, shape)
-    } else {
+    val surfaceMod = if (colors.isDark) {
+        val cardTint = StarryTokens.DarkGlassCardTint.copy(alpha = if (warmFocusBorder) 0.52f else 0.44f)
+        val warmOverlayMod = if (warmFocusBorder) {
+            Modifier.border(0.9.dp, StarryTokens.WarmCardRimBrush, shape)
+        } else {
+            Modifier
+        }
         Modifier
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
             .kettuGlass(
                 shape = shape,
                 style = KettuGlassStyle.Surface,
                 hazeState = hazeState,
                 tint = cardTint,
-                borderWidth = if (warmFocusBorder && colors.isDark) 0.dp else 0.75.dp,
-                showBorder = !(warmFocusBorder && colors.isDark),
+                borderWidth = if (warmFocusBorder) 0.dp else 0.75.dp,
+                showBorder = !warmFocusBorder,
                 shadowElevation = if (warmFocusBorder) 10.dp else 6.dp,
             )
             .then(warmOverlayMod)
+    } else {
+        // Native light Kettu raised card: clean hairline ring and calibrated soft shadow on white ground.
+        Modifier.kettuRaised(
+            raise = KettuRaise.Card,
+            shape = shape,
+            fill = colors.card,
+            borderColor = if (warmFocusBorder) colors.attRing else colors.line,
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(surfaceMod)
             .then(clickMod)
             .padding(contentPadding),
         content = content,

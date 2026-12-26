@@ -76,7 +76,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import sh.kettu.android.app.AppModel
@@ -203,7 +207,10 @@ fun BotPageScreen(
     var spaceList by remember(host.id, botId) { mutableStateOf<BotSpaceList?>(null) }
     var memoryOverview by remember(host.id, botId) { mutableStateOf<MemoryOverview?>(null) }
     var memoryEntries by remember(host.id, botId) { mutableStateOf<List<MemoryEntry>>(emptyList()) }
+    var memoryTotalCount by remember(host.id, botId) { mutableStateOf<Int?>(null) }
+    var botsRefreshed by remember(host.id, botId) { mutableStateOf(false) }
     var selectedSegment by rememberSaveable(host.id, botId) { mutableStateOf(BotPanelSection.Tasks) }
+    var showBotOverviewSheet by remember { mutableStateOf(false) }
 
     suspend fun loadBotMemoryPreview() {
         val ov = runCatching { host.client.memoryOverview() }.getOrNull()
@@ -211,15 +218,37 @@ fun BotPageScreen(
         val botLayer = (ov ?: memoryOverview)?.layerStatus(MemoryLayer.BOT)
         if (botLayer?.isDegraded == true) {
             memoryEntries = emptyList()
+            memoryTotalCount = 0
             return
         }
         val botScope = MemoryScope.Bot(botId)
-        val fetched = if (botLayer != null && !botLayer.isBuiltin) {
-            runCatching { host.client.queryMemory(botScope, limit = 5).items }.getOrNull()
+        val serverMemCount = hostState.bot(botId)?.memoryCount ?: 0
+        if (botLayer != null && !botLayer.isBuiltin) {
+            val result = runCatching { host.client.queryMemory(botScope, limit = 5) }.getOrNull()
+            if (result != null) {
+                memoryEntries = result.items
+                memoryTotalCount = result.total ?: maxOf(serverMemCount, result.items.size)
+            }
         } else {
-            runCatching { host.client.memoryEntries(botScope) }.getOrNull()
+            val fetched = runCatching { host.client.memoryEntries(botScope) }.getOrNull()
+            if (fetched != null) {
+                memoryEntries = fetched
+                memoryTotalCount = fetched.size
+            }
         }
-        if (fetched != null) memoryEntries = fetched
+    }
+
+    suspend fun refreshBotOverviewData() {
+        if (!isOnline) return
+        coroutineScope {
+            launch {
+                host.refreshBots().onSuccess { botsRefreshed = true }
+                host.refreshBot(botId)
+            }
+            launch { host.refreshBotMemoryProposals(botId) }
+            launch { host.botSpaceList(botId).onSuccess { spaceList = it } }
+            launch { loadBotMemoryPreview() }
+        }
     }
 
     fun reloadMemories() {
@@ -233,10 +262,39 @@ fun BotPageScreen(
 
     LaunchedEffect(host.id, botId, isOnline) {
         if (isOnline) {
-            host.refreshBot(botId)
-            host.refreshBotMemoryProposals(botId)
-            host.botSpaceList(botId).onSuccess { spaceList = it }
-            loadBotMemoryPreview()
+            refreshBotOverviewData()
+        }
+    }
+
+    // Re-sync counts whenever the user returns from Tasks / Memory / Space panels or chats.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, host.id, botId, isOnline) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && isOnline) {
+                scope.launch { refreshBotOverviewData() }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Pull latest space & memory counters when opening the tri-capsule overview sheet.
+    LaunchedEffect(showBotOverviewSheet, isOnline) {
+        if (showBotOverviewSheet && isOnline) {
+            coroutineScope {
+                launch { host.botSpaceList(botId).onSuccess { spaceList = it } }
+                launch { loadBotMemoryPreview() }
+                launch { host.refreshBotMemoryProposals(botId) }
+            }
+        }
+    }
+
+    // Refresh space & memory counts whenever live Bot activity advances in the background.
+    LaunchedEffect(host.id, botId, isOnline, bot?.lastActivityAt, bot?.updatedAt, bot?.memoryCount) {
+        if (!isOnline || bot == null) return@LaunchedEffect
+        coroutineScope {
+            launch { host.botSpaceList(botId).onSuccess { spaceList = it } }
+            launch { loadBotMemoryPreview() }
         }
     }
 
@@ -259,7 +317,6 @@ fun BotPageScreen(
     var moreMenuOpen by remember { mutableStateOf(false) }
     var showPausedCalls by remember { mutableStateOf(false) }
     var showQuickDispatch by remember { mutableStateOf(false) }
-    var showBotOverviewSheet by remember { mutableStateOf(false) }
     var creatingChat by remember { mutableStateOf(false) }
     var launcherDraft by rememberSaveable(host.id, botId) { mutableStateOf("") }
     var launcherSending by remember { mutableStateOf(false) }
@@ -311,12 +368,32 @@ fun BotPageScreen(
         hostState.botRequests.filter { it.botId == botId }
     }
     val taskSections = remember(botRequests) { BotTaskSections.build(botRequests) }
-    val waitingTasksCount = taskSections.needsYou.size +
-        (bot.grantAsks?.size ?: 0) +
-        (bot.channelReplies?.size ?: 0)
-    val runningTasksCount = taskSections.running.size +
-        (bot.handoffs?.count { it.status == sh.kettu.kit.model.BotHandoffStatus.RUNNING } ?: 0)
     val pendingMemoryProposals = hostState.botMemoryProposals[botId].orEmpty()
+    val botMemoryDegraded = memoryOverview?.layerStatus(MemoryLayer.BOT)?.isDegraded == true
+    val overviewStats = remember(
+        bot,
+        botsRefreshed,
+        botRequests.isNotEmpty(),
+        taskSections,
+        memoryEntries.size,
+        memoryTotalCount,
+        botMemoryDegraded,
+        pendingMemoryProposals.size,
+        spaceList,
+    ) {
+        computeBotOverviewStats(
+            bot = bot,
+            botRequestsLoaded = botsRefreshed || botRequests.isNotEmpty(),
+            taskSections = taskSections,
+            memoryEntriesCount = memoryEntries.size,
+            memoryTotalCount = memoryTotalCount,
+            memoryDegraded = botMemoryDegraded,
+            pendingMemoryProposalsCount = pendingMemoryProposals.size,
+            spaceList = spaceList,
+        )
+    }
+    val waitingTasksCount = overviewStats.waitingTasksCount
+    val runningTasksCount = overviewStats.runningTasksCount
 
     val allChats = remember(bot.chats, bot.defaultChatId, bot.mainSessionId) { bot.allChats }
     val defaultChat = remember(bot.chats, bot.defaultChatId, bot.mainSessionId) { bot.defaultChat }
@@ -507,8 +584,8 @@ fun BotPageScreen(
     val activeSpeedVal = remember(composerModelOptions, activeLauncherProvider, hideOfficialLauncherModelLabel) {
         if (activeLauncherProvider != null || hideOfficialLauncherModelLabel) null else composerModelOptions.activeSpeed()
     }
-    val totalTasksCount = runningTasksCount + waitingTasksCount + taskSections.queued.size
-    val totalFilesCount = spaceList?.totalFileCount ?: 0
+    val totalTasksCount = overviewStats.totalTasksCount
+    val totalFilesCount = overviewStats.filesCount
     val density = LocalDensity.current
     val listBottomPadding = with(density) { composerHeightPx.toDp() } + 18.dp
 
@@ -666,9 +743,10 @@ fun BotPageScreen(
                                     .kettuGlass(
                                         shape = CircleShape,
                                         style = KettuGlassStyle.Surface,
-                                        tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.56f) else Color.Unspecified,
+                                        tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.56f) else colors.card,
+                                        borderColor = if (colors.isDark) Color.Unspecified else colors.line,
                                         borderWidth = 0.75.dp,
-                                        shadowElevation = 6.dp,
+                                        shadowElevation = if (colors.isDark) 6.dp else 2.dp,
                                     )
                                     .padding(horizontal = 4.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -695,8 +773,12 @@ fun BotPageScreen(
                                 )
                                 BotQuietMicroPillSegment(
                                     label = if (KettuStrings.isChinese()) "记忆" else KettuStrings.t("Memory"),
-                                    count = memoryEntries.size,
-                                    dotColor = if (pendingMemoryProposals.isNotEmpty()) colors.attDot else null,
+                                    count = if (overviewStats.memoryDegraded) null else overviewStats.memoryCount,
+                                    dotColor = when {
+                                        overviewStats.memoryDegraded -> colors.warning
+                                        pendingMemoryProposals.isNotEmpty() -> colors.attDot
+                                        else -> null
+                                    },
                                     onClick = {
                                         selectedSegment = BotPanelSection.Memory
                                         showBotOverviewSheet = true
@@ -1166,6 +1248,7 @@ fun BotPageScreen(
                     memoryEntries = memoryEntries,
                     memoryProposals = pendingMemoryProposals,
                     memoryOverview = memoryOverview,
+                    memoryTotalCount = overviewStats.memoryCount,
                     spaceList = spaceList,
                     isOnline = isOnline,
                     onNavigate = { route ->
@@ -1374,7 +1457,7 @@ fun BotPageScreen(
 @Composable
 private fun BotQuietMicroPillSegment(
     label: String,
-    count: Int,
+    count: Int?,
     dotColor: Color?,
     onClick: () -> Unit,
 ) {
@@ -1400,11 +1483,14 @@ private fun BotQuietMicroPillSegment(
             style = KettuType.tag.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
             color = colors.ink2,
         )
-        if (count > 0) {
+        if (count != null) {
             Text(
                 text = count.toString(),
-                style = KettuType.tag.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold).tabular,
-                color = colors.ink,
+                style = KettuType.tag.copy(
+                    fontSize = 12.sp,
+                    fontWeight = if (count > 0) FontWeight.SemiBold else FontWeight.Medium,
+                ).tabular,
+                color = if (count > 0) colors.ink else colors.faint,
             )
         }
     }
@@ -1458,9 +1544,10 @@ private fun BotPageTopBar(
                 .kettuGlass(
                     shape = CircleShape,
                     style = KettuGlassStyle.Surface,
-                    tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.56f) else Color.Unspecified,
+                    tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.56f) else colors.card,
+                    borderColor = if (colors.isDark) Color.Unspecified else colors.line,
                     borderWidth = 0.75.dp,
-                    shadowElevation = 6.dp,
+                    shadowElevation = if (colors.isDark) 6.dp else 2.dp,
                 )
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

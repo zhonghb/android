@@ -2,7 +2,6 @@ package sh.kettu.android.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,27 +50,42 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -77,23 +94,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import sh.kettu.android.app.AppModel
 import sh.kettu.android.app.AppRoute
 import sh.kettu.android.app.HostModel
 import sh.kettu.android.app.HostUiState
 import sh.kettu.android.app.KettuStrings
 import sh.kettu.android.app.NewSessionTarget
+import sh.kettu.android.theme.AppearanceMode
 import sh.kettu.android.theme.HostSystemIcon
 import sh.kettu.android.theme.KettuIcon
 import sh.kettu.android.theme.KettuIconView
 import sh.kettu.android.theme.KettuType
 import sh.kettu.android.theme.Palette
+import sh.kettu.android.theme.rememberThemeStore
 import sh.kettu.android.ui.bots.BotAvatarView
 import sh.kettu.android.ui.bots.BotQuickDispatchSheet
 import sh.kettu.android.ui.bots.ScopedBotItem
 import sh.kettu.android.ui.bots.buildOrderedScopedBots
+import sh.kettu.android.ui.bots.filterBotWaitingEntries
 import sh.kettu.android.ui.common.AccountAvatar
 import sh.kettu.android.ui.common.AttentionDot
 import sh.kettu.android.ui.common.DotMatrix
@@ -109,9 +133,11 @@ import sh.kettu.android.ui.common.StarryGalaxyBackdrop
 import sh.kettu.android.ui.common.StarryGlassCard
 import sh.kettu.android.ui.common.StarryTokens
 import sh.kettu.android.ui.common.collectKeyedHostStates
+import sh.kettu.android.ui.common.isSystemAnimationEnabled
 import sh.kettu.android.ui.common.kettuGlass
 import sh.kettu.android.ui.common.kettuHazeSource
 import sh.kettu.android.ui.common.kettuPressScale
+import sh.kettu.android.ui.common.rememberKettuHaptics
 import sh.kettu.android.ui.common.rememberKettuHazeState
 import sh.kettu.android.ui.common.rememberTopSafeInsetDp
 import sh.kettu.android.ui.common.topSafeInsetPadding
@@ -123,6 +149,7 @@ import sh.kettu.android.ui.hosts.DamagedPairingsCard
 import sh.kettu.android.ui.main.OverviewGlassActionButton
 import sh.kettu.android.ui.newsession.NewSessionScreen
 import sh.kettu.android.ui.requests.FloatingRequestBar
+import sh.kettu.android.ui.requests.rememberGlobalWaitingEntries
 import sh.kettu.kit.account.AccountProfile
 import sh.kettu.kit.model.BotStatus
 import sh.kettu.kit.model.UserContent
@@ -138,6 +165,8 @@ private enum class StarryLauncherTab {
  *   frosted glass capsule (Workflows tucked into drawer) | right Overview (blocking badge) or `+` New Bot
  * - Left frosted glass Workspace Drawer (`gesturesEnabled = drawerState.isOpen` so left-edge swipe
  *   never fights Android 14+ predictive back; `BackHandler` closes drawer first)
+ * - Horizontal swiping via [HorizontalPager] switches between `Sessions` and `Bots` while sliding
+ *   the active indicator inside the top capsule in lockstep
  * - `Sessions` tab delegates directly to [NewSessionScreen] in `embeddedLauncherMode = true`
  * - `Bots` tab presents centered Bots hero, warm-highlighted Needs-You card, inset-grouped Bots list
  *   (tapping pushes the Option 2 Bot Focused Launcher), and floating `@Bot` quick-dispatch composer
@@ -150,10 +179,51 @@ fun StarryLauncherScreen(
     onNavigate: (AppRoute) -> Unit,
 ) {
     val colors = Palette.colors
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val haptics = rememberKettuHaptics()
+    val animationsEnabled = remember(context) { isSystemAnimationEnabled(context) }
     val ui by app.state.collectAsState()
+    val themeStore = rememberThemeStore()
+    val themeState by themeStore.state.collectAsState()
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    var activeTab by rememberSaveable { mutableStateOf(StarryLauncherTab.Sessions) }
+    val pagerState = rememberPagerState(
+        initialPage = StarryLauncherTab.Sessions.ordinal,
+        pageCount = { StarryLauncherTab.entries.size },
+    )
+    val activeTab by remember {
+        derivedStateOf {
+            val idx = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                .roundToInt()
+                .coerceIn(0, StarryLauncherTab.entries.lastIndex)
+            StarryLauncherTab.entries[idx]
+        }
+    }
+
+    fun selectTab(tab: StarryLauncherTab) {
+        if (pagerState.targetPage == tab.ordinal && !pagerState.isScrollInProgress) return
+        scope.launch {
+            if (animationsEnabled) {
+                pagerState.animateScrollToPage(tab.ordinal)
+            } else {
+                pagerState.scrollToPage(tab.ordinal)
+            }
+        }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { activeTab }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { haptics.segmentTick() }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { focusManager.clearFocus() }
+    }
 
     val hostPairs = collectKeyedHostStates(hosts)
     val orderedBots = remember(hostPairs, ui.pinnedBots, ui.botSortMode) {
@@ -163,7 +233,9 @@ fun StarryLauncherScreen(
             sortMode = ui.botSortMode,
         )
     }
-    val botsWaitingCount = remember(orderedBots) { orderedBots.sumOf { it.bot.needsYouCount } }
+    val botsWaitingCount = remember(orderedBots) {
+        orderedBots.sumOf { maxOf(it.bot.totalWaitingCount, if (it.bot.effectiveStatus == BotStatus.NEEDS_YOU) 1 else 0) }
+    }
     val botsRunningCount = remember(orderedBots) { orderedBots.sumOf { it.bot.activeCount } }
     val primaryOnlineHost = remember(hostPairs) {
         hostPairs.firstOrNull { it.second.effectiveLinkVisual() == HostLinkVisual.Online }?.first
@@ -181,12 +253,17 @@ fun StarryLauncherScreen(
         drawerState = drawerState,
         // Avoid left-edge swipe conflict with Android 14+ predictive back when drawer is closed.
         gesturesEnabled = drawerState.isOpen,
-        scrimColor = Color.Black.copy(alpha = 0.56f),
+        scrimColor = if (colors.isDark) Color.Black.copy(alpha = 0.56f) else colors.scrim,
         drawerContent = {
             StarryWorkspaceDrawerSheet(
                 hostPairs = hostPairs,
                 profile = profile,
                 hostFilter = ui.hostFilter,
+                canToggleAppearance = themeState.pinnedMode == null,
+                onToggleAppearance = {
+                    app.setAppearance(if (colors.isDark) AppearanceMode.Light else AppearanceMode.Dark)
+                    scope.launch { drawerState.close() }
+                },
                 onNavigateAndClose = { route ->
                     scope.launch { drawerState.close() }
                     onNavigate(route)
@@ -212,18 +289,15 @@ fun StarryLauncherScreen(
                         .kettuHazeSource(hazeState, zIndex = -1f),
                 )
 
-                // Active launcher tab content
-                AnimatedContent(
-                    targetState = activeTab,
-                    transitionSpec = {
-                        val enter = fadeIn(tween(180, easing = FastOutSlowInEasing))
-                        val exit = fadeOut(tween(120, easing = FastOutSlowInEasing))
-                        enter togetherWith exit
-                    },
-                    label = "starryLauncherTab",
+                // Swipeable launcher tabs: Sessions (0) <-> Bots (1).
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    userScrollEnabled = drawerState.isClosed,
+                    key = { StarryLauncherTab.entries[it].name },
                     modifier = Modifier.fillMaxSize(),
-                ) { tab ->
-                    when (tab) {
+                ) { page ->
+                    when (StarryLauncherTab.entries[page]) {
                         StarryLauncherTab.Sessions -> {
                             NewSessionScreen(
                                 app = app,
@@ -281,9 +355,12 @@ fun StarryLauncherScreen(
 
                     StarryLauncherSegmentPill(
                         selected = activeTab,
+                        pageOffset = {
+                            (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                        },
                         botsWaitingCount = botsWaitingCount,
                         botsRunningCount = botsRunningCount,
-                        onSelect = { activeTab = it },
+                        onSelect = ::selectTab,
                         modifier = Modifier.align(Alignment.Center),
                     )
 
@@ -329,6 +406,7 @@ fun StarryLauncherScreen(
 @Composable
 private fun StarryLauncherSegmentPill(
     selected: StarryLauncherTab,
+    pageOffset: () -> Float,
     botsWaitingCount: Int,
     botsRunningCount: Int,
     onSelect: (StarryLauncherTab) -> Unit,
@@ -336,16 +414,89 @@ private fun StarryLauncherSegmentPill(
 ) {
     val colors = Palette.colors
     val shape = CircleShape
+    // Measured child bounds inside the inner Row: [sessionsX, sessionsW, botsX, botsW].
+    val slots = remember { FloatArray(4) }
+    var slotsVersion by remember { mutableIntStateOf(0) }
+    val latestSelected by rememberUpdatedState(selected)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val pillBg = if (colors.isDark) Color.White.copy(alpha = 0.14f) else colors.card
+    val pillBorder = if (colors.isDark) Color.White.copy(alpha = 0.18f) else colors.line
+
+    fun recordSlot(index: Int, x: Float, width: Float) {
+        val base = index * 2
+        if (slots[base] != x || slots[base + 1] != width) {
+            slots[base] = x
+            slots[base + 1] = width
+            slotsVersion++
+        }
+    }
+
+    fun tabAt(x: Float): StarryLauncherTab? {
+        val w0 = slots[1]
+        val w1 = slots[3]
+        if (w0 <= 0f || w1 <= 0f) return null
+        val mid = ((slots[0] + w0 * 0.5f) + (slots[2] + w1 * 0.5f)) * 0.5f
+        val onFirstHalf = if (slots[0] <= slots[2]) x < mid else x >= mid
+        return if (onFirstHalf) StarryLauncherTab.Sessions else StarryLauncherTab.Bots
+    }
+
     Row(
         modifier = modifier
             .kettuGlass(
                 shape = shape,
                 style = KettuGlassStyle.Surface,
-                tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.58f) else Color.Unspecified,
+                tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.58f) else colors.subtle,
+                borderColor = if (colors.isDark) Color.Unspecified else colors.line,
                 borderWidth = 0.75.dp,
-                shadowElevation = 8.dp,
+                shadowElevation = if (colors.isDark) 8.dp else 2.dp,
             )
-            .padding(3.dp),
+            .padding(3.dp)
+            .drawBehind {
+                @Suppress("UNUSED_VARIABLE")
+                val version = slotsVersion
+                val w0 = slots[1]
+                val w1 = slots[3]
+                if (w0 <= 0f || w1 <= 0f) return@drawBehind
+                val fraction = pageOffset().coerceIn(0f, 1f)
+                val left = lerp(slots[0], slots[2], fraction)
+                val width = lerp(w0, w1, fraction)
+                val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                drawRoundRect(
+                    color = pillBg,
+                    topLeft = Offset(left, 0f),
+                    size = Size(width, size.height),
+                    cornerRadius = radius,
+                )
+                if (pillBorder != Color.Transparent) {
+                    val strokePx = 0.6.dp.toPx()
+                    val half = strokePx / 2f
+                    drawRoundRect(
+                        color = pillBorder,
+                        topLeft = Offset(left + half, half),
+                        size = Size(
+                            (width - strokePx).coerceAtLeast(0f),
+                            (size.height - strokePx).coerceAtLeast(0f),
+                        ),
+                        cornerRadius = CornerRadius(
+                            (size.height - strokePx) / 2f,
+                            (size.height - strokePx) / 2f,
+                        ),
+                        style = Stroke(width = strokePx),
+                    )
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val next = tabAt(offset.x)
+                        if (next != null && next != latestSelected) latestOnSelect(next)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        val next = tabAt(change.position.x)
+                        if (next != null && next != latestSelected) latestOnSelect(next)
+                    },
+                )
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -354,6 +505,9 @@ private fun StarryLauncherSegmentPill(
             selected = selected == StarryLauncherTab.Sessions,
             dotColor = null,
             onClick = { onSelect(StarryLauncherTab.Sessions) },
+            modifier = Modifier.onPlaced { coords ->
+                recordSlot(0, coords.positionInParent().x, coords.size.width.toFloat())
+            },
         )
         StarrySegmentItem(
             label = KettuStrings.t("Bots"),
@@ -364,6 +518,9 @@ private fun StarryLauncherSegmentPill(
                 else -> null
             },
             onClick = { onSelect(StarryLauncherTab.Bots) },
+            modifier = Modifier.onPlaced { coords ->
+                recordSlot(1, coords.positionInParent().x, coords.size.width.toFloat())
+            },
         )
     }
 }
@@ -374,24 +531,14 @@ private fun StarrySegmentItem(
     selected: Boolean,
     dotColor: Color?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = Palette.colors
-    val bg = when {
-        selected && colors.isDark -> Color.White.copy(alpha = 0.14f)
-        selected -> colors.card
-        else -> Color.Transparent
-    }
-    val borderMod = if (selected && colors.isDark) {
-        Modifier.border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-    } else {
-        Modifier
-    }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .clip(CircleShape)
-            .background(bg)
-            .then(borderMod)
-            .clickable(onClick = onClick)
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -432,8 +579,18 @@ private fun StarryBotsLauncherContent(
     val density = LocalDensity.current
     val hazeState = LocalKettuHazeState.current
 
-    val waitingBots = remember(botItems) { botItems.filter { it.bot.needsYouCount > 0 } }
-    val activeBotsCount = remember(botItems) { botItems.count { it.bot.activeCount > 0 || it.bot.needsYouCount > 0 } }
+    val requestSnapshot by app.requests.state.collectAsState()
+    val (globalWaitingEntries, waitingHostStates) = rememberGlobalWaitingEntries(app)
+    val botWaitingEntries = remember(globalWaitingEntries, waitingHostStates) {
+        filterBotWaitingEntries(globalWaitingEntries, waitingHostStates)
+    }
+
+    val waitingBots = remember(botItems) {
+        botItems.filter { it.bot.totalWaitingCount > 0 || it.bot.effectiveStatus == BotStatus.NEEDS_YOU }
+    }
+    val activeBotsCount = remember(botItems) {
+        botItems.count { it.bot.activeCount > 0 || it.bot.totalWaitingCount > 0 || it.bot.effectiveStatus == BotStatus.NEEDS_YOU }
+    }
     val onlineBotItems = remember(botItems) {
         botItems.filter { it.hostState.effectiveLinkVisual() == HostLinkVisual.Online && !it.bot.paused }
     }
@@ -451,6 +608,17 @@ private fun StarryBotsLauncherContent(
     var bottomTrayHeightPx by remember { mutableIntStateOf(0) }
     val listBottomPadding = with(density) { bottomTrayHeightPx.toDp() } + 16.dp
     val nowMs = remember { System.currentTimeMillis() }
+
+    // Ensure concrete approval details for waiting Bots are fetched for the bottom floating bar & drawer.
+    LaunchedEffect(botWaitingEntries.map { it.id }, waitingBots.map { it.stableKey }) {
+        if (botWaitingEntries.any { it.request == null } || (waitingBots.isNotEmpty() && botWaitingEntries.isEmpty())) {
+            val hosts = app.state.value.hosts
+            val targets = app.requests.collectAskTargets(hosts, waitingHostStates, requestSnapshot)
+            if (targets.isNotEmpty()) {
+                app.requests.rereadSessionAsks(targets)
+            }
+        }
+    }
 
     fun sendQuickMessage() {
         val target = targetBotItem ?: return
@@ -558,84 +726,6 @@ private fun StarryBotsLauncherContent(
                 }
             }
 
-            // Warm-gold highlighted Needs-You card when any Bot requires confirmation
-            if (waitingBots.isNotEmpty()) {
-                item(key = "bots_needs_you") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = if (KettuStrings.isChinese()) "需要你确认" else KettuStrings.t("Needs you"),
-                            style = KettuType.section.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                            color = colors.att,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                        StarryGlassCard(
-                            shape = RoundedCornerShape(20.dp),
-                            warmFocusBorder = true,
-                        ) {
-                            waitingBots.forEachIndexed { idx, item ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            val defaultChatId = item.bot.defaultChat?.id ?: item.bot.defaultChatId ?: "main"
-                                            onNavigate(AppRoute.BotChat(item.host.id, item.bot.id, defaultChatId))
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    BotAvatarView(
-                                        avatar = item.bot.avatar,
-                                        name = item.bot.name,
-                                        size = 38.dp,
-                                        botId = item.bot.id,
-                                        host = item.host,
-                                        status = item.bot.effectiveStatus,
-                                        showStatusDot = true,
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        Text(
-                                            text = item.bot.name,
-                                            style = KettuType.rowTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                                            color = colors.ink,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = if (KettuStrings.isChinese()) {
-                                                "${item.bot.needsYouCount} 项待确认 · 点击直接处理"
-                                            } else {
-                                                KettuStrings.tf("%lld waiting for approval", item.bot.needsYouCount.toLong())
-                                            },
-                                            style = KettuType.facts.copy(fontSize = 12.5.sp),
-                                            color = colors.att,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    KettuIconView(icon = KettuIcon.ChevronRight, size = 14.dp, tint = colors.ink3)
-                                }
-                                if (idx < waitingBots.lastIndex) {
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = colors.lineSubtle,
-                                        modifier = Modifier.padding(start = 64.dp, end = 14.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // Inset-grouped Bots list (tapping pushes the Option 2 Bot Focused Launcher)
             if (botItems.isNotEmpty()) {
                 item(key = "bots_list_group") {
@@ -716,20 +806,37 @@ private fun StarryBotsLauncherContent(
                                         )
                                     }
 
+                                    val botWaitingTotal = maxOf(
+                                        bot.totalWaitingCount,
+                                        if (bot.effectiveStatus == BotStatus.NEEDS_YOU) 1 else 0,
+                                    )
                                     when {
-                                        bot.needsYouCount > 0 -> {
+                                        botWaitingTotal > 0 -> {
+                                            val firstEntryForBot = botWaitingEntries.firstOrNull { entry ->
+                                                val nb = entry.needItem.bot(waitingHostStates)
+                                                nb != null && nb.hostId == item.host.id && nb.botId == bot.id
+                                            }
                                             Row(
                                                 modifier = Modifier
                                                     .clip(CircleShape)
                                                     .background(colors.attTint)
                                                     .border(0.5.dp, colors.attRing, CircleShape)
+                                                    .then(
+                                                        if (firstEntryForBot != null) {
+                                                            Modifier.clickable {
+                                                                app.requests.openSheet(entryId = firstEntryForBot.id)
+                                                            }
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    )
                                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             ) {
                                                 AttentionDot(size = 6.dp)
                                                 Text(
-                                                    text = "${bot.needsYouCount}",
+                                                    text = "$botWaitingTotal",
                                                     style = KettuType.tag.copy(fontWeight = FontWeight.Bold),
                                                     color = colors.att,
                                                 )
@@ -1063,6 +1170,8 @@ private fun StarryWorkspaceDrawerSheet(
     hostPairs: List<Pair<HostModel, HostUiState>>,
     profile: AccountProfile?,
     hostFilter: String?,
+    canToggleAppearance: Boolean,
+    onToggleAppearance: () -> Unit,
     onNavigateAndClose: (AppRoute) -> Unit,
     onSwitchToClassicHome: () -> Unit,
     onCloseDrawer: () -> Unit,
@@ -1160,6 +1269,17 @@ private fun StarryWorkspaceDrawerSheet(
                         )
                     },
                 )
+                if (canToggleAppearance) {
+                    DrawerNavItem(
+                        icon = if (colors.isDark) KettuIcon.Sun else KettuIcon.Moon,
+                        title = if (colors.isDark) {
+                            if (KettuStrings.isChinese()) "切到原生浅色背景" else "Switch to native light"
+                        } else {
+                            if (KettuStrings.isChinese()) "切回深色星空背景" else "Switch to dark starry"
+                        },
+                        onClick = onToggleAppearance,
+                    )
+                }
                 DrawerNavItem(
                     icon = KettuIcon.Layers,
                     title = if (KettuStrings.isChinese()) "切回经典项目树首页" else "Switch to Classic Home",

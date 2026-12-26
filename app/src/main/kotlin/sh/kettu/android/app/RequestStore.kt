@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.decodeFromJsonElement
+import sh.kettu.android.ui.bots.isBotRequestAwaitingApproval
 import sh.kettu.android.ui.home.HomeNode
 import sh.kettu.android.ui.home.buildHostHomeTree
 import sh.kettu.android.ui.home.displayTitle
@@ -19,6 +20,9 @@ import sh.kettu.kit.client.task
 import sh.kettu.kit.core.KettuJson
 import sh.kettu.kit.core.obj
 import sh.kettu.kit.core.str
+import sh.kettu.kit.model.BotDeliveryEntry
+import sh.kettu.kit.model.BotRequest
+import sh.kettu.kit.model.BotRequestStatus
 import sh.kettu.kit.model.BotStatus
 import sh.kettu.kit.model.BotView
 import sh.kettu.kit.model.OpenRequests
@@ -34,6 +38,7 @@ import sh.kettu.kit.model.TaskView
 import sh.kettu.kit.model.ThreadEntry
 import sh.kettu.kit.model.ThreadRequest
 import sh.kettu.kit.model.WorkflowSuggestion
+import sh.kettu.kit.model.awaitsDeliveryAction
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
@@ -65,6 +70,9 @@ internal data class NeedItem(
             val bot: BotView,
             val sessionId: String?,
             val chatId: String?,
+            val botHomeHostId: String? = null,
+            val workRequest: BotRequest? = null,
+            val isWorkSession: Boolean = false,
         ) : Kind()
         data class Task(val task: TaskSummary) : Kind()
         data class Run(
@@ -77,7 +85,11 @@ internal data class NeedItem(
     val id: String
         get() = when (kind) {
             is Kind.Session -> "${host.id}/${kind.summary.id}"
-            is Kind.BotMain -> "${host.id}/bot_main/${kind.bot.id}"
+            is Kind.BotMain -> when {
+                kind.workRequest != null -> "${host.id}/bot_work_req/${kind.bot.id}/${kind.workRequest.id}"
+                !kind.sessionId.isNullOrBlank() -> "${host.id}/bot_main/${kind.bot.id}/${kind.sessionId}"
+                else -> "${host.id}/bot_main/${kind.bot.id}"
+            }
             is Kind.Task -> "${host.id}/task/${kind.task.id}"
             is Kind.Run -> "${host.id}/run/${kind.run.id}"
         }
@@ -93,7 +105,7 @@ internal data class NeedItem(
     val folder: String?
         get() = when (kind) {
             is Kind.Session -> kind.summary.projectPath
-            is Kind.BotMain -> null
+            is Kind.BotMain -> kind.workRequest?.projectPath?.takeIf { it.isNotBlank() }
             is Kind.Run -> kind.routine.projectPath
             is Kind.Task -> null
         }
@@ -101,7 +113,7 @@ internal data class NeedItem(
     val title: String
         get() = when (kind) {
             is Kind.Session -> kind.summary.displayTitle
-            is Kind.BotMain -> kind.bot.name
+            is Kind.BotMain -> kind.workRequest?.title?.takeIf { it.isNotBlank() } ?: kind.bot.name
             is Kind.Task -> kind.task.title.ifBlank { kind.task.workflowName }
             is Kind.Run -> kind.routine.name
         }
@@ -109,7 +121,7 @@ internal data class NeedItem(
     val agentIds: List<String>
         get() = when (kind) {
             is Kind.Session -> listOf(kind.summary.agentId)
-            is Kind.BotMain -> listOf(kind.bot.agentId)
+            is Kind.BotMain -> listOf(kind.workRequest?.agentId ?: kind.bot.agentId)
             is Kind.Task -> kind.task.steps.filter { it.state == StepState.NEEDS_YOU }.mapNotNull { it.agentId }
             is Kind.Run -> listOf(kind.routine.agentId)
         }
@@ -117,12 +129,14 @@ internal data class NeedItem(
     /** Resolves the owning Bot when this request comes from a `bot_main` or `bot_work` session. */
     fun bot(hostStatesById: Map<String, HostUiState>): NeedBot? {
         if (kind is Kind.BotMain) {
+            val homeId = kind.botHomeHostId ?: host.id
+            val latestBot = hostStatesById[homeId]?.bot(kind.bot.id) ?: kind.bot
             return NeedBot(
-                hostId = host.id,
-                botId = kind.bot.id,
-                bot = kind.bot,
-                name = kind.bot.name,
-                chatId = kind.chatId ?: kind.bot.defaultChat?.id,
+                hostId = homeId,
+                botId = latestBot.id,
+                bot = latestBot,
+                name = latestBot.name,
+                chatId = kind.chatId ?: latestBot.defaultChat?.id,
             )
         }
         val summary = (kind as? Kind.Session)?.summary ?: return null
@@ -156,7 +170,7 @@ internal data class NeedItem(
     /** Destination route for "Open session" / "Open <Bot>" / "Open run". */
     fun openRoute(hostStatesById: Map<String, HostUiState>): AppRoute = when (kind) {
         is Kind.BotMain -> AppRoute.BotChat(
-            hostId = host.id,
+            hostId = kind.botHomeHostId ?: host.id,
             botId = kind.bot.id,
             chatId = kind.chatId ?: kind.bot.defaultChat?.id ?: "main",
         )
@@ -219,6 +233,51 @@ internal data class WaitingRequestEntry(
     }
 }
 
+/** Canonical dedup key across Bot main chat escalations, work sessions, and synthetic deliveries. */
+internal fun requestDedupKey(req: ThreadRequest): String = when (req) {
+    is ThreadRequest.BotDelivery -> "delivery:${req.entry.requestId}"
+    is ThreadRequest.BotChannelReply -> "channel_reply:${req.entry.replyId}"
+    else -> req.answerKey
+}
+
+/** Synthesizes a concrete [ThreadRequest.BotDelivery] from a live delivered [BotRequest] awaiting user action. */
+internal fun synthesizeBotDeliveryRequest(req: BotRequest): ThreadRequest.BotDelivery? {
+    if (req.status != BotRequestStatus.Delivered || !req.awaitsDeliveryAction) return null
+    val delivery = req.delivery ?: return null
+    return ThreadRequest.BotDelivery(
+        BotDeliveryEntry(
+            id = req.escalatedEntryId?.takeIf { it.isNotBlank() } ?: "delivery_${req.id}",
+            botId = req.botId,
+            requestId = req.id,
+            title = req.title,
+            projectName = req.projectName,
+            projectPath = req.projectPath,
+            targetHostId = req.targetHostId,
+            branch = req.branch,
+            sessionId = req.sessionId,
+            delivery = delivery,
+        ),
+    )
+}
+
+/** Drops redundant unresolved placeholder rows (`::pending` / `::bot`) for any Bot that already has concrete entries. */
+internal fun <T> dropSupersededPlaceholders(
+    items: List<T>,
+    isPlaceholder: (T) -> Boolean,
+    botKeyOf: (T) -> String?,
+): List<T> {
+    val botsWithConcrete = HashSet<String>()
+    for (item in items) {
+        if (!isPlaceholder(item)) {
+            botKeyOf(item)?.let { botsWithConcrete.add(it) }
+        }
+    }
+    if (botsWithConcrete.isEmpty()) return items
+    return items.filterNot { item ->
+        isPlaceholder(item) && (botKeyOf(item)?.let { it in botsWithConcrete } == true)
+    }
+}
+
 /**
  * Expands session/task/run [NeedItem]s into one [WaitingRequestEntry] per individual waiting
  * request using the `sessions.requests` snapshot and local optimistic answers.
@@ -230,10 +289,48 @@ internal fun expandWaitingRequestEntries(
 ): List<WaitingRequestEntry> {
     val out = mutableListOf<WaitingRequestEntry>()
     val seenIds = HashSet<String>()
+    val seenRequestDedupKeys = HashSet<String>()
+
+    fun tryAddSyntheticDelivery(
+        item: NeedItem,
+        workReq: BotRequest,
+        sessionAnswers: SessionAnswers,
+    ): Boolean {
+        val synthetic = synthesizeBotDeliveryRequest(workReq) ?: return false
+        val alreadyAnswered = sessionAnswers.hides(synthetic) ||
+            item.host.answers.wasGivenHere(workReq.id) ||
+            item.host.answers.wasGivenHere(synthetic.answerKey) ||
+            item.host.answers.answeredHere(workReq.id, synthetic)
+        if (alreadyAnswered) return false
+        val dedup = requestDedupKey(synthetic)
+        val id = "${item.id}::req::${synthetic.answerKey}"
+        if (seenRequestDedupKeys.add(dedup) && seenIds.add(id)) {
+            out.add(
+                WaitingRequestEntry(
+                    id = id,
+                    needItem = item,
+                    request = synthetic,
+                    suggestion = null,
+                    askedAt = item.askedAt,
+                ),
+            )
+            return true
+        }
+        return false
+    }
 
     for (item in needItems) {
+        val botMain = item.kind as? NeedItem.Kind.BotMain
+        val deliveryWorkReq = botMain?.workRequest?.takeIf {
+            it.status == BotRequestStatus.Delivered && it.awaitsDeliveryAction && it.delivery != null
+        }
+
         val sid = item.sessionId
         if (sid == null) {
+            if (deliveryWorkReq != null) {
+                tryAddSyntheticDelivery(item, deliveryWorkReq, SessionAnswers())
+                continue
+            }
             // Workflow task need or unhydrated Bot main wait without a sessionId yet.
             val suffix = if (item.kind is NeedItem.Kind.BotMain) "bot" else "task"
             val id = "${item.id}::$suffix"
@@ -256,6 +353,10 @@ internal fun expandWaitingRequestEntries(
         val sessionAnswers = answersByHost[item.host.id]?.get(sid) ?: SessionAnswers()
 
         if (open == null) {
+            if (deliveryWorkReq != null) {
+                tryAddSyntheticDelivery(item, deliveryWorkReq, sessionAnswers)
+                continue
+            }
             // `sessions.requests` has not returned yet; keep one placeholder row until it arrives.
             val id = "${item.id}::pending"
             if (seenIds.add(id)) {
@@ -287,8 +388,9 @@ internal fun expandWaitingRequestEntries(
 
         var addedAny = false
         for (req in waiting) {
+            val dedup = requestDedupKey(req)
             val id = "${item.id}::req::${req.answerKey}"
-            if (seenIds.add(id)) {
+            if (seenRequestDedupKeys.add(dedup) && seenIds.add(id)) {
                 val ts = open.askedAt?.get(req.id)
                     ?: open.askedAt?.get(req.answerKey)
                     ?: item.askedAt
@@ -301,6 +403,11 @@ internal fun expandWaitingRequestEntries(
                         askedAt = ts,
                     ),
                 )
+                addedAny = true
+            }
+        }
+        if (deliveryWorkReq != null) {
+            if (tryAddSyntheticDelivery(item, deliveryWorkReq, sessionAnswers)) {
                 addedAny = true
             }
         }
@@ -341,7 +448,22 @@ internal fun expandWaitingRequestEntries(
         }
     }
 
-    return out.sortedByDescending { it.askedAt }
+    val filtered = dropSupersededPlaceholders(
+        items = out,
+        isPlaceholder = { it.isPlaceholder },
+        botKeyOf = { entry ->
+            when (val kind = entry.needItem.kind) {
+                is NeedItem.Kind.BotMain -> "${kind.botHomeHostId ?: entry.host.id}/${kind.bot.id}"
+                is NeedItem.Kind.Session -> {
+                    val ref = kind.summary.bot
+                    if (ref != null) "${ref.homeHostId ?: entry.host.id}/${ref.botId}" else null
+                }
+                else -> null
+            }
+        },
+    )
+
+    return filtered.sortedByDescending { it.askedAt }
 }
 
 /**
@@ -793,7 +915,12 @@ class RequestStore(
                     kind.summary.permissionCount,
                 )
                 is NeedItem.Kind.BotMain -> kind.sessionId?.let { sid ->
-                    AskTarget(item.host, sid, kind.bot.sortTimestamp, kind.bot.needsYouCount)
+                    AskTarget(
+                        item.host,
+                        sid,
+                        kind.workRequest?.updatedAt ?: kind.bot.sortTimestamp,
+                        if (kind.workRequest != null) 1 else maxOf(1, kind.bot.totalWaitingCount),
+                    )
                 }
                 is NeedItem.Kind.Run -> AskTarget(
                     item.host,
@@ -828,6 +955,7 @@ class RequestStore(
     ): List<NeedItem> {
         val out = mutableListOf<NeedItem>()
         val seenIds = HashSet<String>()
+        val hostsById = hosts.associateBy { it.id }
 
         fun addSession(
             host: HostModel,
@@ -906,35 +1034,189 @@ class RequestStore(
                 (botMainSession.bot?.botId ?: matchedBot?.id)?.let { coveredBotMainIds.add(it) }
             }
 
-            // Waiting Bot main sessions reported by `bots.list` (`needsYouCount > 0` / `NEEDS_YOU`)
-            // even when `bot_main` is not yet hydrated in `sessions` (e.g. entered waiting while offline).
+            // Waiting Bot work requests, escalated chats, grant asks, channel replies, and fallback
+            // Bot main sessions reported by `bots.list` (covering unhydrated work sessions, non-default
+            // chats, cross-host work sessions, and awaiting deliveries).
+            val groupedBotRequests = BotRequest.groupedAttempts(st.botRequests).first
             for (bot in st.bots) {
-                val isWaitingBot = bot.needsYouCount > 0 || bot.effectiveStatus == BotStatus.NEEDS_YOU
+                val botWaitingReqs = groupedBotRequests.filter { req ->
+                    req.botId == bot.id &&
+                        req.archivedAt == null &&
+                        (isBotRequestAwaitingApproval(req) || (req.status == BotRequestStatus.Delivered && req.awaitsDeliveryAction))
+                }
+                for (req in botWaitingReqs) {
+                    val workHost = req.targetHostId?.let { hostsById[it] } ?: host
+                    val workHostState = hostStates[workHost.id] ?: st
+                    val workSid = req.sessionId?.takeIf { it.isNotBlank() }
+                    val escalatedSid = req.escalatedSessionId?.takeIf { it.isNotBlank() }
+                        ?: req.source.sessionId?.takeIf { it.isNotBlank() }
+                    val resolvedChatId = escalatedSid?.let { bot.chatForSessionId(it)?.id }
+                        ?: req.source.chatId
+                        ?: bot.defaultChat?.id
+                    val reqAskedAt = req.waitingUserSince ?: req.askedAt ?: req.updatedAt
+
+                    if (req.status == BotRequestStatus.Delivered && req.awaitsDeliveryAction && req.delivery != null) {
+                        val deliveryKey = "${host.id}/bot_delivery/${req.id}"
+                        if (seenIds.add(deliveryKey)) {
+                            out.add(
+                                NeedItem(
+                                    host = host,
+                                    hostState = st,
+                                    node = null,
+                                    kind = NeedItem.Kind.BotMain(
+                                        bot = bot,
+                                        sessionId = escalatedSid ?: bot.defaultChat?.sessionId ?: bot.mainSessionId,
+                                        chatId = resolvedChatId,
+                                        botHomeHostId = host.id,
+                                        workRequest = req,
+                                        isWorkSession = false,
+                                    ),
+                                    parentTitle = null,
+                                    askedAt = reqAskedAt,
+                                ),
+                            )
+                        }
+                    } else {
+                        if (workSid != null && seenIds.add("${workHost.id}/$workSid")) {
+                            out.add(
+                                NeedItem(
+                                    host = workHost,
+                                    hostState = workHostState,
+                                    node = null,
+                                    kind = NeedItem.Kind.BotMain(
+                                        bot = bot,
+                                        sessionId = workSid,
+                                        chatId = resolvedChatId,
+                                        botHomeHostId = host.id,
+                                        workRequest = req,
+                                        isWorkSession = true,
+                                    ),
+                                    parentTitle = null,
+                                    askedAt = reqAskedAt,
+                                ),
+                            )
+                            waitingWorkCountByBot[bot.id] = (waitingWorkCountByBot[bot.id] ?: 0) + 1
+                        }
+                        if (escalatedSid != null && seenIds.add("${host.id}/$escalatedSid")) {
+                            out.add(
+                                NeedItem(
+                                    host = host,
+                                    hostState = st,
+                                    node = null,
+                                    kind = NeedItem.Kind.BotMain(
+                                        bot = bot,
+                                        sessionId = escalatedSid,
+                                        chatId = resolvedChatId,
+                                        botHomeHostId = host.id,
+                                        workRequest = null,
+                                        isWorkSession = false,
+                                    ),
+                                    parentTitle = null,
+                                    askedAt = snapshot.askedAtFor(host.id, escalatedSid) ?: reqAskedAt,
+                                ),
+                            )
+                            coveredBotMainIds.add(bot.id)
+                        }
+                    }
+                }
+
+                // Collect non-default chats holding active grant asks or external channel reply reviews.
+                val extraChatSessions = (
+                    bot.grantAsks.orEmpty().map { it.sessionId } +
+                        bot.channelReplies.orEmpty().map { it.sessionId }
+                    ).filter { it.isNotBlank() }.distinct()
+                for (sid in extraChatSessions) {
+                    if (seenIds.add("${host.id}/$sid")) {
+                        out.add(
+                            NeedItem(
+                                host = host,
+                                hostState = st,
+                                node = null,
+                                kind = NeedItem.Kind.BotMain(
+                                    bot = bot,
+                                    sessionId = sid,
+                                    chatId = bot.chatForSessionId(sid)?.id ?: bot.defaultChat?.id,
+                                    botHomeHostId = host.id,
+                                ),
+                                parentTitle = null,
+                                askedAt = snapshot.askedAtFor(host.id, sid) ?: bot.sortTimestamp,
+                            ),
+                        )
+                        coveredBotMainIds.add(bot.id)
+                    }
+                }
+
+                val isWaitingBot = bot.totalWaitingCount > 0 || bot.effectiveStatus == BotStatus.NEEDS_YOU
                 if (!isWaitingBot) continue
-                if (bot.id in coveredBotMainIds) continue
-                val mainChat = bot.defaultChat
-                if (mainChat?.archived == true) continue
-                val mainSid = mainChat?.sessionId ?: bot.mainSessionId
-                if (mainSid != null && "${host.id}/$mainSid" in seenIds) continue
                 val workCovered = waitingWorkCountByBot[bot.id] ?: 0
-                if (workCovered > 0 && workCovered >= bot.needsYouCount) continue
-                val botKey = "${host.id}/bot_main/${bot.id}"
-                if (!seenIds.add(botKey)) continue
-                val askedAt = mainSid?.let { snapshot.askedAtFor(host.id, it) } ?: bot.sortTimestamp
-                out.add(
-                    NeedItem(
-                        host = host,
-                        hostState = st,
-                        node = null,
-                        kind = NeedItem.Kind.BotMain(
-                            bot = bot,
-                            sessionId = mainSid,
-                            chatId = mainChat?.id,
+                if (bot.id in coveredBotMainIds && workCovered >= bot.totalWaitingCount) continue
+                val activeChats = bot.allChats.filterNot { it.archived }
+                val mainChat = bot.defaultChat
+                val mainSid = mainChat?.sessionId ?: bot.mainSessionId
+                var addedChatSession = false
+                if (mainChat?.archived != true && mainSid != null && seenIds.add("${host.id}/$mainSid")) {
+                    val askedAt = snapshot.askedAtFor(host.id, mainSid) ?: bot.sortTimestamp
+                    out.add(
+                        NeedItem(
+                            host = host,
+                            hostState = st,
+                            node = null,
+                            kind = NeedItem.Kind.BotMain(
+                                bot = bot,
+                                sessionId = mainSid,
+                                chatId = mainChat?.id,
+                                botHomeHostId = host.id,
+                            ),
+                            parentTitle = null,
+                            askedAt = askedAt,
                         ),
-                        parentTitle = null,
-                        askedAt = askedAt,
-                    ),
-                )
+                    )
+                    addedChatSession = true
+                }
+                // Check any additional non-archived chats (e.g. parallel user/channel chats) if waiting items remain.
+                if (workCovered < bot.totalWaitingCount) {
+                    for (chat in activeChats) {
+                        val sid = chat.sessionId?.takeIf { it.isNotBlank() } ?: continue
+                        if (seenIds.add("${host.id}/$sid")) {
+                            out.add(
+                                NeedItem(
+                                    host = host,
+                                    hostState = st,
+                                    node = null,
+                                    kind = NeedItem.Kind.BotMain(
+                                        bot = bot,
+                                        sessionId = sid,
+                                        chatId = chat.id,
+                                        botHomeHostId = host.id,
+                                    ),
+                                    parentTitle = null,
+                                    askedAt = snapshot.askedAtFor(host.id, sid) ?: chat.updatedAt,
+                                ),
+                            )
+                            addedChatSession = true
+                        }
+                    }
+                }
+                if (!addedChatSession && bot.id !in coveredBotMainIds && workCovered == 0 && mainChat?.archived != true) {
+                    val botKey = "${host.id}/bot_main/${bot.id}"
+                    if (seenIds.add(botKey)) {
+                        out.add(
+                            NeedItem(
+                                host = host,
+                                hostState = st,
+                                node = null,
+                                kind = NeedItem.Kind.BotMain(
+                                    bot = bot,
+                                    sessionId = mainSid,
+                                    chatId = mainChat?.id,
+                                    botHomeHostId = host.id,
+                                ),
+                                parentTitle = null,
+                                askedAt = bot.sortTimestamp,
+                            ),
+                        )
+                    }
+                }
             }
 
             // Waiting routine runs

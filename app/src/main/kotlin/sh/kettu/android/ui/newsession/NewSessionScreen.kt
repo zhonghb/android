@@ -1612,9 +1612,10 @@ private fun StarrySessionLauncherBody(
                         .kettuGlass(
                             shape = pillShape,
                             style = KettuGlassStyle.Surface,
-                            tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.56f) else Color.Unspecified,
+                            tint = if (colors.isDark) StarryTokens.DarkGlassPillTint.copy(alpha = 0.56f) else colors.card,
+                            borderColor = if (colors.isDark) Color.Unspecified else colors.line,
                             borderWidth = 0.75.dp,
-                            shadowElevation = 8.dp,
+                            shadowElevation = if (colors.isDark) 8.dp else 2.dp,
                         )
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1954,9 +1955,10 @@ private fun StarryLatestArtifactsStrip(
                         .kettuGlass(
                             shape = shape,
                             style = KettuGlassStyle.Surface,
-                            tint = if (colors.isDark) StarryTokens.DarkGlassCardTint.copy(alpha = 0.46f) else Color.Unspecified,
+                            tint = if (colors.isDark) StarryTokens.DarkGlassCardTint.copy(alpha = 0.46f) else colors.card,
+                            borderColor = if (colors.isDark) Color.Unspecified else colors.line,
                             borderWidth = 0.75.dp,
-                            shadowElevation = 6.dp,
+                            shadowElevation = if (colors.isDark) 6.dp else 2.dp,
                         )
                         .clickable { onOpenArtifact(item.host.id, item.artifact.id) }
                         .padding(horizontal = 12.dp, vertical = 11.dp),

@@ -4249,11 +4249,11 @@ private fun AppearanceSettingsSubScreen(
             item(key = "home_style_and_nav") {
                 SettingsGroupSection(
                     header = if (KettuStrings.isChinese()) "首页与导航" else "Home & Navigation",
-                    footer = if (ui.useStarryLauncher && !colors.isDark) {
+                    footer = if (ui.useStarryLauncher) {
                         if (KettuStrings.isChinese()) {
-                            "现在是浅色外观，看不到银河背景；在下面的颜色模式里选「深色」就会显示。"
+                            "星空启动台支持「深色星空」银河背景与「原生浅色」纯白背景，也可随时切回经典 4-Tab 项目树布局。"
                         } else {
-                            "The Milky Way only shows in dark mode. Choose Dark under Color mode below."
+                            "Starry launcher supports both Dark starry (Milky Way) and Native light backgrounds, or switch back to the classic 4-tab layout anytime."
                         }
                     } else if (KettuStrings.isChinese()) {
                         "星空启动台以居中聚焦方式整合会话与 Bots；也可随时切回经典 4-Tab 项目树布局。"
@@ -4272,6 +4272,42 @@ private fun AppearanceSettingsSubScreen(
                         },
                         onClick = { app.setUseStarryLauncher(!ui.useStarryLauncher) },
                     )
+                    if (ui.useStarryLauncher && pinnedMode == null) {
+                        SettingsRowDivider()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                KettuIconView(
+                                    icon = if (colors.isDark) KettuIcon.Moon else KettuIcon.Sun,
+                                    size = 18.dp,
+                                    tint = colors.ink2,
+                                )
+                                Text(
+                                    text = if (KettuStrings.isChinese()) "启动台背景" else "Launcher background",
+                                    style = KettuType.rowTitle.copy(fontSize = 15.sp),
+                                    color = colors.ink,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            KettuSegmentedControl(
+                                options = listOf(
+                                    AppearanceMode.Dark to if (KettuStrings.isChinese()) "深色星空" else "Dark starry",
+                                    AppearanceMode.Light to if (KettuStrings.isChinese()) "原生浅色" else "Native light",
+                                    AppearanceMode.System to if (KettuStrings.isChinese()) "跟随系统" else KettuStrings.t("System"),
+                                ),
+                                selected = ui.appearance,
+                                onSelect = { mode -> app.setAppearance(mode) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                     if (!ui.useStarryLauncher) {
                         SettingsRowDivider()
                         SettingsItemRow(

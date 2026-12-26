@@ -89,6 +89,77 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
+ * Unified live counters for the Bot page micro-pill (`Tasks | Memory | Files`) and overview sheet,
+ * reconciling `BotTaskSections`, server-reported `BotView` counts, paged/external memory totals,
+ * and Bot space files so the capsule and preview sheet never disagree.
+ */
+internal data class BotOverviewStats(
+    val waitingTasksCount: Int,
+    val runningTasksCount: Int,
+    val openTasksCount: Int,
+    val totalTasksCount: Int,
+    val memoryCount: Int,
+    val memoryDegraded: Boolean,
+    val pendingMemoryProposalsCount: Int,
+    val filesCount: Int?,
+)
+
+internal fun computeBotOverviewStats(
+    bot: BotView,
+    botRequestsLoaded: Boolean,
+    taskSections: BotTaskSections,
+    memoryEntriesCount: Int,
+    memoryTotalCount: Int?,
+    memoryDegraded: Boolean,
+    pendingMemoryProposalsCount: Int,
+    spaceList: BotSpaceList?,
+): BotOverviewStats {
+    val waitingRequests = maxOf(taskSections.needsYou.size, bot.needsYouCount)
+    val waitingTasksCount = waitingRequests +
+        bot.grantAsks.orEmpty().size +
+        bot.channelReplies.orEmpty().size
+
+    val runningHandoffs = bot.handoffs.orEmpty().count { it.status == BotHandoffStatus.RUNNING }
+    val runningFromSections = taskSections.running.size + runningHandoffs
+    val runningOrQueuedFromSections = runningFromSections + taskSections.queued.size
+    val effectiveRunningOrQueued = maxOf(runningOrQueuedFromSections, bot.activeCount)
+    val runningTasksCount = if (runningFromSections > 0) {
+        runningFromSections
+    } else if (taskSections.queued.size == 0) {
+        bot.activeCount
+    } else {
+        0
+    }
+
+    val waitingHostCount = maxOf(taskSections.waitingHost.size, bot.pendingHostCount)
+    val heldCallsCount = bot.pausedCalls.orEmpty().size
+    val openTasksCount = waitingTasksCount + effectiveRunningOrQueued + waitingHostCount + heldCallsCount
+    val settledTodayCount = taskSections.todayDone.size + taskSections.notDone.size
+    val totalTasksCount = if (botRequestsLoaded) {
+        openTasksCount + settledTodayCount
+    } else {
+        maxOf(openTasksCount + settledTodayCount, bot.todayCount)
+    }
+
+    val memoryCount = when {
+        memoryDegraded -> 0
+        memoryTotalCount != null -> maxOf(0, memoryTotalCount)
+        else -> maxOf(bot.memoryCount, memoryEntriesCount)
+    }
+
+    return BotOverviewStats(
+        waitingTasksCount = waitingTasksCount,
+        runningTasksCount = runningTasksCount,
+        openTasksCount = openTasksCount,
+        totalTasksCount = totalTasksCount,
+        memoryCount = memoryCount,
+        memoryDegraded = memoryDegraded,
+        pendingMemoryProposalsCount = pendingMemoryProposalsCount,
+        filesCount = spaceList?.totalFileCount,
+    )
+}
+
+/**
  * Centered Bot A·V profile header shared by [BotPageScreen] and [BotColumnSheet]
  * (aligned 1:1 with Desktop 12-08 A·V and iOS `BotAVProfileHeader`).
  */
@@ -367,6 +438,7 @@ fun BotAVSegmentPreview(
     memoryEntries: List<MemoryEntry>,
     memoryProposals: List<BotMemoryProposal>,
     memoryOverview: MemoryOverview? = null,
+    memoryTotalCount: Int? = null,
     spaceList: BotSpaceList?,
     isOnline: Boolean,
     onNavigate: ((AppRoute) -> Unit)? = null,
@@ -773,7 +845,7 @@ fun BotAVSegmentPreview(
                     }
                 }
 
-                val memCount = maxOf(bot.memoryCount, memoryEntries.size)
+                val memCount = memoryTotalCount ?: maxOf(bot.memoryCount, memoryEntries.size)
                 val footerSummary = if (botMemoryStatus.isDegraded) {
                     KettuStrings.t("Memory provider needs attention")
                 } else {
@@ -788,10 +860,11 @@ fun BotAVSegmentPreview(
             BotPanelSection.Space -> {
                 val notes = spaceList?.notes.orEmpty().take(2)
                 val inbox = spaceList?.inbox.orEmpty().take(2)
+                val temp = spaceList?.temp.orEmpty().take(2)
                 val todayStart = remember {
                     LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli().toDouble()
                 }
-                val hasFiles = notes.isNotEmpty() || inbox.isNotEmpty()
+                val hasFiles = notes.isNotEmpty() || inbox.isNotEmpty() || temp.isNotEmpty()
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -811,6 +884,9 @@ fun BotAVSegmentPreview(
                             val combined: List<Pair<BotWorkspaceEntry, String>> = buildList {
                                 notes.forEach { add(it to KettuStrings.t("Notes")) }
                                 inbox.forEach { add(it to KettuStrings.t("From you")) }
+                                if (size < 4) {
+                                    temp.take(4 - size).forEach { add(it to KettuStrings.t("Temp")) }
+                                }
                             }
                             combined.forEachIndexed { idx, (entry, groupLabel) ->
                                 if (idx > 0) HorizontalDivider(thickness = 0.5.dp, color = colors.lineSubtle)
@@ -1301,6 +1377,7 @@ fun BotColumnSheet(
     var spaceList by remember(host.id, botId) { mutableStateOf<BotSpaceList?>(null) }
     var memoryOverview by remember(host.id, botId) { mutableStateOf<MemoryOverview?>(null) }
     var memoryEntries by remember(host.id, botId) { mutableStateOf<List<MemoryEntry>>(emptyList()) }
+    var memoryTotalCount by remember(host.id, botId) { mutableStateOf<Int?>(null) }
 
     suspend fun loadBotMemoryPreview() {
         val ov = runCatching { host.client.memoryOverview() }.getOrNull()
@@ -1308,15 +1385,23 @@ fun BotColumnSheet(
         val botLayer = (ov ?: memoryOverview)?.layerStatus(MemoryLayer.BOT)
         if (botLayer?.isDegraded == true) {
             memoryEntries = emptyList()
+            memoryTotalCount = 0
             return
         }
         val botScope = MemoryScope.Bot(botId)
-        val fetched = if (botLayer != null && !botLayer.isBuiltin) {
-            runCatching { host.client.queryMemory(botScope, limit = 5).items }.getOrNull()
+        if (botLayer != null && !botLayer.isBuiltin) {
+            val result = runCatching { host.client.queryMemory(botScope, limit = 5) }.getOrNull()
+            if (result != null) {
+                memoryEntries = result.items
+                memoryTotalCount = result.total ?: maxOf(bot.memoryCount, result.items.size)
+            }
         } else {
-            runCatching { host.client.memoryEntries(botScope) }.getOrNull()
+            val fetched = runCatching { host.client.memoryEntries(botScope) }.getOrNull()
+            if (fetched != null) {
+                memoryEntries = fetched
+                memoryTotalCount = fetched.size
+            }
         }
-        if (fetched != null) memoryEntries = fetched
     }
 
     fun reloadMemories() {
@@ -1426,6 +1511,7 @@ fun BotColumnSheet(
                 memoryEntries = memoryEntries,
                 memoryProposals = memoryProposals,
                 memoryOverview = memoryOverview,
+                memoryTotalCount = memoryTotalCount,
                 spaceList = spaceList,
                 isOnline = isOnline,
                 onNavigate = onNavigate?.let { nav ->
