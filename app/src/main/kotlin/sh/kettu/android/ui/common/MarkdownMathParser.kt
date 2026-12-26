@@ -1,5 +1,6 @@
 package sh.kettu.android.ui.common
 
+import sh.kettu.kit.model.ReplyCard
 import sh.kettu.kit.model.parseThreadRefLink
 import kotlin.math.abs
 
@@ -47,6 +48,8 @@ data class MdListItem(
 internal data class CodeFenceInfo(
     val language: String,
     val title: String? = null,
+    /** The card a `ui` fence holds, as `ui chart` does; null for every other fence. */
+    val card: String? = null,
 ) {
     val header: String get() = title?.takeIf { it.isNotBlank() } ?: language
 }
@@ -170,7 +173,11 @@ internal fun parseCodeFenceInfo(rawInfo: String): CodeFenceInfo {
     }
 
     val metaTitle = parseCodeFenceMetaTitle(meta)
-    return CodeFenceInfo(language = language, title = metaTitle ?: colonTitle)
+    return CodeFenceInfo(
+        language = language,
+        title = metaTitle ?: colonTitle,
+        card = if (firstWord.equals(ReplyCard.LANGUAGE, ignoreCase = true)) ReplyCard.nameOf(tail) else null,
+    )
 }
 
 private fun isFenceAttrName(text: String): Boolean {
@@ -767,6 +774,16 @@ private fun parseInlineMarkdownDepth(text: String, depth: Int): List<InlineMdNod
             continue
         }
 
+        // Inline HTML line break `<br>`, `<br/>`, `<br />` (after code/math so those stay literal).
+        if (ch == '<') {
+            val brEnd = matchInlineHtmlBreakEnd(text, i)
+            if (brEnd > i) {
+                plain.append('\n')
+                i = brEnd
+                continue
+            }
+        }
+
         // 粗斜体 `***...***`（须优先于 `**` 和 `*` 匹配）。
         if (depth < 3 && ch == '*' && i + 2 < len && text[i + 1] == '*' && text[i + 2] == '*') {
             if (i + 3 < len && !text[i + 3].isWhitespace()) {
@@ -885,6 +902,25 @@ private fun parseInlineMarkdownDepth(text: String, depth: Int): List<InlineMdNod
 
     flushPlain()
     return out
+}
+
+/**
+ * Matches an inline HTML `<br>`, `<br/>`, or `<br />` tag (case-insensitive, optional ASCII
+ * whitespace before `/` and `>`) at [startIndex], returning the exclusive end index or -1.
+ */
+internal fun matchInlineHtmlBreakEnd(text: String, startIndex: Int): Int {
+    val len = text.length
+    if (startIndex + 4 > len || text[startIndex] != '<') return -1
+    val b = text[startIndex + 1]
+    val r = text[startIndex + 2]
+    if ((b != 'b' && b != 'B') || (r != 'r' && r != 'R')) return -1
+    var cursor = startIndex + 3
+    while (cursor < len && (text[cursor] == ' ' || text[cursor] == '\t')) cursor++
+    if (cursor < len && text[cursor] == '/') {
+        cursor++
+        while (cursor < len && (text[cursor] == ' ' || text[cursor] == '\t')) cursor++
+    }
+    return if (cursor < len && text[cursor] == '>') cursor + 1 else -1
 }
 
 /**
