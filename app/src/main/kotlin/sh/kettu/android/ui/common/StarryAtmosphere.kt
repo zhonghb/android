@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -22,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -59,20 +57,12 @@ import kotlin.math.sin
  * Shared visual tokens for Kettu Android's dark atmospheric glassmorphism & starry launcher theme.
  */
 object StarryTokens {
-    val DeepSpaceGround = Color(0xFF07090F)
     val WarmGoldRim = Color(0xFFE3BA96)
     val WarmGoldRimMid = Color(0xFFC89872)
     val WarmGoldGlow = Color(0xFFE3BA96)
 
     val DarkGlassCardTint = Color(0xFF101522)
     val DarkGlassPillTint = Color(0xFF141A29)
-
-    val StarryHairlineBrush = Brush.verticalGradient(
-        listOf(
-            Color.White.copy(alpha = 0.19f),
-            Color.White.copy(alpha = 0.06f),
-        ),
-    )
 
     val WarmFocusRimBrush = Brush.linearGradient(
         0.0f to WarmGoldRim.copy(alpha = 0.78f),
@@ -232,11 +222,9 @@ fun StarryGlassCard(
     warmFocusBorder: Boolean = false,
     hazeState: HazeState? = LocalKettuHazeState.current,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Palette.colors
-    val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     val surfaceMod = if (colors.isDark) {
         val cardTint = StarryTokens.DarkGlassCardTint.copy(alpha = if (warmFocusBorder) 0.52f else 0.44f)
         val warmOverlayMod = if (warmFocusBorder) {
@@ -269,7 +257,6 @@ fun StarryGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .then(surfaceMod)
-            .then(clickMod)
             .padding(contentPadding),
         content = content,
     )

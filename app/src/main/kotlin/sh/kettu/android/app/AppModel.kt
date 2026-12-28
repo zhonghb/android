@@ -113,7 +113,6 @@ import sh.kettu.kit.model.DeviceCache
 import sh.kettu.kit.model.DraftStore
 import kotlinx.serialization.Serializable
 import sh.kettu.android.ui.newsession.reusableOptions
-import sh.kettu.kit.model.ConfigOption
 import sh.kettu.kit.model.ConfigValue
 import sh.kettu.kit.model.NoProject
 import sh.kettu.kit.model.PinScope

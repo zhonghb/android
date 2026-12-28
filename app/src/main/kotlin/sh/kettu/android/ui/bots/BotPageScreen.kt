@@ -4,7 +4,6 @@ import sh.kettu.android.ui.common.topSafeInsetPadding
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -94,14 +93,12 @@ import sh.kettu.android.app.modelOrigin
 import sh.kettu.android.app.resolveBotActiveModelLabel
 import sh.kettu.android.app.resolveBotComposerOptions
 import sh.kettu.android.app.resolveBotModeOption
-import sh.kettu.android.theme.AgentMark
 import sh.kettu.android.theme.KettuIcon
 import sh.kettu.android.theme.KettuIconView
 import sh.kettu.android.theme.KettuMonoFont
 import sh.kettu.android.theme.KettuType
 import sh.kettu.android.theme.LocalLanguageVersion
 import sh.kettu.android.theme.Palette
-import sh.kettu.android.theme.ThemeBackgroundLayer
 import sh.kettu.android.theme.tabular
 import sh.kettu.android.ui.common.AlertDialog
 import sh.kettu.android.ui.common.DotMatrix
@@ -123,7 +120,6 @@ import sh.kettu.android.ui.common.SwipeRowAction
 import sh.kettu.android.ui.common.swipeRevealSemantics
 import sh.kettu.android.ui.common.DustKey
 import sh.kettu.android.ui.common.DustPart
-import sh.kettu.android.ui.common.bottomSafeInsetPadding
 import sh.kettu.android.ui.common.dustAnchor
 import sh.kettu.android.ui.common.kettuGlass
 import sh.kettu.android.ui.common.kettuHazeSource
@@ -156,7 +152,6 @@ import sh.kettu.kit.model.BotView
 import sh.kettu.kit.model.ConfigOption
 import sh.kettu.kit.model.ConfigValue
 import sh.kettu.kit.model.HostAdminEvent
-import sh.kettu.kit.model.KettuThemeBackgroundRegion
 import sh.kettu.kit.model.MemoryEntry
 import sh.kettu.kit.model.MemoryLayer
 import sh.kettu.kit.model.MemoryOverview
