@@ -457,6 +457,113 @@ object MediaReferences {
     }
 
     /**
+     * Extracts all local media paths referenced in Markdown body text and top-level `ui gallery`
+     * reply cards in document order (skipping ordinary fenced code blocks, nested cards inside
+     * code blocks, and remote URLs; deduplicated by [sameFile]).
+     */
+    fun inMarkdown(markdown: String): List<String> {
+        val found = mutableListOf<String>()
+        val seen = hashSetOf<String>()
+        fun add(candidate: String?) {
+            val p = candidate ?: return
+            if (seen.add(sameFile(p))) found.add(p)
+        }
+
+        val normalized = if ('\r' in markdown) {
+            markdown.replace("\r\n", "\n").replace('\r', '\n')
+        } else {
+            markdown
+        }
+
+        var fenceChar: Char? = null
+        var fenceLen = 0
+        var inGalleryFence = false
+        val galleryLines = mutableListOf<String>()
+
+        fun flushGallery() {
+            if (!inGalleryFence) return
+            val card = ReplyCard.parse("gallery", galleryLines.joinToString("\n"), done = true)
+            for (item in card.galleryItems()) {
+                add(localGalleryMediaPath(item.path))
+            }
+            galleryLines.clear()
+            inGalleryFence = false
+        }
+
+        for (line in normalized.split('\n')) {
+            val fenceMatch = FENCE_REGEX.find(line)
+            val fence = fenceMatch?.groupValues?.get(1)
+            if (fence != null) {
+                val ch = fence[0]
+                val afterFence = line.substring(fenceMatch.range.last + 1)
+                if (fenceChar == null) {
+                    if (ch != '`' || '`' !in afterFence) {
+                        fenceChar = ch
+                        fenceLen = fence.length
+                        inGalleryFence = ReplyCard.cardTypeForFenceInfo(afterFence) == "gallery"
+                        if (inGalleryFence) galleryLines.clear()
+                        continue
+                    }
+                } else if (fenceChar == ch && fence.length >= fenceLen && afterFence.all { it == ' ' || it == '\t' }) {
+                    flushGallery()
+                    fenceChar = null
+                    fenceLen = 0
+                    continue
+                }
+            }
+            if (fenceChar != null) {
+                if (inGalleryFence) galleryLines.add(line)
+                continue
+            }
+
+            for (match in INLINE_TOKEN_REGEX.findAll(line)) {
+                val imgDest = match.groupValues[1]
+                val linkDest = match.groupValues[2]
+                val inlineCode = match.groupValues[3]
+                when {
+                    imgDest.isNotEmpty() -> {
+                        val cleaned = stripMarkdownDest(imgDest)
+                        localPath(cleaned)?.takeIf { FilePath.mediaKind(it) != null }?.let(::add)
+                    }
+                    linkDest.isNotEmpty() -> {
+                        val cleaned = stripMarkdownDest(linkDest)
+                        localPath(cleaned)?.let(::path)?.let(::add)
+                    }
+                    inlineCode.isNotEmpty() -> add(path(inlineCode))
+                }
+            }
+        }
+        flushGallery()
+        return found
+    }
+
+    /** 提取工具调用涉及的本地媒体路径（排除删除工具与已内嵌图片）。 */
+    fun inTool(tool: ToolEntry): List<String> {
+        if (tool.toolKind == ToolEntry.Kind.DELETE) return emptyList()
+        if (tool.content.any { it is ToolContent.Ref && it.ref is ContentRef.Image }) return emptyList()
+        val paths = mutableListOf<String>()
+        for (content in tool.content) {
+            when (content) {
+                is ToolContent.Diff -> paths.add(content.path)
+                is ToolContent.Digest -> if (content.digest.of == ContentDigest.Of.DIFF) {
+                    content.digest.path?.let { paths.add(it) }
+                }
+                else -> Unit
+            }
+        }
+        paths.addAll(tool.locations.map { it.path })
+        val seen = hashSetOf<String>()
+        return paths.filter { FilePath.mediaKind(it) != null && seen.add(sameFile(it)) }
+    }
+
+    /** 归一化同一文件的不同书写方式（斜杠与前导 `./`）。 */
+    fun sameFile(path: String): String {
+        var file = path.replace('\\', '/')
+        while (file.startsWith("./")) file = file.removePrefix("./")
+        return file
+    }
+
+    /**
      * Ordered, deduplicated path candidates to send to `media.read` for a referenced [path].
      *
      * The host authorizes out-of-project media by checking whether the session's raw thread text
@@ -500,10 +607,37 @@ object MediaReferences {
         return FilePath.name(normalized)
     }
 
+    private fun stripMarkdownDest(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("<") && trimmed.endsWith(">")) {
+            return trimmed.substring(1, trimmed.length - 1)
+        }
+        // 去除可选的 Markdown 链接标题，如 `path/to/a.png "title"`
+        val quoteIdx = trimmed.indexOfFirst { it == '"' || it == '\'' }
+        return if (quoteIdx > 0 && trimmed[quoteIdx - 1].isWhitespace()) {
+            trimmed.substring(0, quoteIdx).trimEnd()
+        } else {
+            trimmed
+        }
+    }
+
     private fun localPath(raw: String): String? {
         if (raw.isEmpty() || raw.startsWith("#") || raw.startsWith("//")) return null
         if (hasScheme(raw) && !hasDrive(raw) && !raw.lowercase(Locale.ROOT).startsWith("file:")) return null
         return runCatching { URLDecoder.decode(raw, StandardCharsets.UTF_8) }.getOrDefault(raw)
+    }
+
+    /** Validates a gallery file cell as a local media path while preserving literal `+` and spaces. */
+    private fun localGalleryMediaPath(raw: String): String? {
+        val value = raw.trim()
+        if (value.isEmpty() || '\n' in value || '\r' in value || value.startsWith("#") || value.startsWith("//")) {
+            return null
+        }
+        if (hasScheme(value) && !hasDrive(value) && !value.lowercase(Locale.ROOT).startsWith("file:")) {
+            return null
+        }
+        val pathForExt = if (LocalFileLink.isFileUri(value)) LocalFileLink.displayPath(value) else value
+        return if (FilePath.mediaKind(pathForExt) == null) null else value
     }
 
     private fun hasScheme(text: String): Boolean = SCHEME_REGEX.containsMatchIn(text)
