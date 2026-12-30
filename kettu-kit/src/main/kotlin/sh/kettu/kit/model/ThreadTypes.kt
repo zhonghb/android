@@ -1152,6 +1152,7 @@ data class NoticeEntry(
     val title: String,
     val description: String? = null,
     val cause: String? = null,
+    val backgroundEnded: Boolean? = null,
 ) {
     @Serializable(with = NoticeSeveritySerializer::class)
     enum class Severity(val rawValue: String) {
