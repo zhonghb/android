@@ -129,6 +129,7 @@ import sh.kettu.android.ui.common.KettuGlassStyle
 import sh.kettu.android.ui.common.LocalKettuHazeState
 import sh.kettu.android.ui.common.ModalBottomSheet
 import sh.kettu.android.ui.common.PHONE_TOP_BAR_HEIGHT_DP
+import sh.kettu.android.ui.common.ProvideDismissFocusOnTapOutside
 import sh.kettu.android.ui.common.StarryGalaxyBackdrop
 import sh.kettu.android.ui.common.StarryGlassCard
 import sh.kettu.android.ui.common.StarryTokens
@@ -277,9 +278,11 @@ fun StarryLauncherScreen(
         },
     ) {
         CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
+            ProvideDismissFocusOnTapOutside { dismissFocusModifier ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(dismissFocusModifier)
                     .background(colors.app),
             ) {
                 // Full-bleed starry Milky Way galaxy backdrop serving as live Haze blur source.
@@ -398,6 +401,7 @@ fun StarryLauncherScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

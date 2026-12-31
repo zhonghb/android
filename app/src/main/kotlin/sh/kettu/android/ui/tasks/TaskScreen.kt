@@ -137,12 +137,14 @@ import sh.kettu.android.ui.common.ModalBottomSheet
 import sh.kettu.android.ui.common.PinActionRunner
 import sh.kettu.android.ui.common.PinMenuDropdownEntry
 import sh.kettu.android.ui.common.PinPlacesDropdownMenu
+import sh.kettu.android.ui.common.ProvideDismissFocusOnTapOutside
 import sh.kettu.android.ui.common.SegmentStepState
 import sh.kettu.android.ui.common.WorkflowSegmentedRing
 import sh.kettu.android.ui.common.bottomSafeWithImePadding
 import sh.kettu.android.ui.common.collectSliceAsState
 import sh.kettu.android.ui.common.kettuHazeSource
 import sh.kettu.android.ui.common.kettuPressScale
+import sh.kettu.android.ui.common.preserveFocusOnTap
 import sh.kettu.android.ui.common.rememberClosedBottomSafeClearanceDp
 import sh.kettu.android.ui.common.rememberImeVisibleState
 import sh.kettu.android.ui.common.rememberKettuHazeState
@@ -479,9 +481,11 @@ fun TaskScreen(
         }
     }
 
+    ProvideDismissFocusOnTapOutside { dismissFocusModifier ->
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(dismissFocusModifier)
             .background(colors.app),
     ) {
         // Top bar: segmented progress ring + title + subtitle + clean task menu
@@ -794,6 +798,7 @@ fun TaskScreen(
                 }
             }
         }
+    }
     }
 
     // 流程图节点点击弹出的底部步骤详情卡
@@ -1397,6 +1402,7 @@ fun TaskDocumentScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .preserveFocusOnTap()
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(colors.subtle)
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -2489,6 +2495,7 @@ private fun TaskStepCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .preserveFocusOnTap()
                             .clip(RoundedCornerShape(10.dp))
                             .background(colors.subtle)
                             .padding(10.dp),
@@ -2580,6 +2587,7 @@ private fun TaskNeedActionBox(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .preserveFocusOnTap()
                         .clip(RoundedCornerShape(8.dp))
                         .background(colors.card)
                         .border(0.5.dp, colors.line, RoundedCornerShape(8.dp))
@@ -2649,6 +2657,7 @@ private fun TaskNeedActionBox(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .preserveFocusOnTap()
                         .clip(RoundedCornerShape(8.dp))
                         .background(colors.card)
                         .border(0.5.dp, colors.line, RoundedCornerShape(8.dp))
@@ -2736,6 +2745,7 @@ private fun TaskNeedActionBox(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .preserveFocusOnTap()
                         .clip(RoundedCornerShape(8.dp))
                         .background(colors.card)
                         .border(0.5.dp, colors.line, RoundedCornerShape(8.dp))

@@ -180,6 +180,7 @@ import sh.kettu.android.ui.common.PinActionRunner
 import sh.kettu.android.ui.common.PinPlacesBottomSheet
 import sh.kettu.android.ui.common.PinSheetRequest
 import sh.kettu.android.ui.common.PlanProgressRing
+import sh.kettu.android.ui.common.ProvideDismissFocusOnTapOutside
 import sh.kettu.android.ui.common.ReplyGalleryMedia
 import sh.kettu.android.ui.common.showsComputerPinPlace
 import sh.kettu.android.ui.common.SessionIdCopyActions
@@ -190,6 +191,7 @@ import sh.kettu.android.ui.common.findProjectForPath
 import sh.kettu.android.ui.common.kettuGlass
 import sh.kettu.android.ui.common.kettuHazeSource
 import sh.kettu.android.ui.common.kettuPressScale
+import sh.kettu.android.ui.common.preserveFocusOnTap
 import sh.kettu.android.ui.common.rememberClosedBottomSafeClearanceDp
 import sh.kettu.android.ui.common.rememberImeVisibleState
 import sh.kettu.android.ui.common.rememberKettuHazeState
@@ -1202,9 +1204,11 @@ fun SessionScreen(
     }
 
     CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
+    ProvideDismissFocusOnTapOutside { dismissFocusModifier ->
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .then(dismissFocusModifier)
             .background(colors.app),
     ) {
     DeepSpaceAmbientBackdrop(starryAlpha = 0.36f)
@@ -2788,6 +2792,7 @@ fun SessionScreen(
     }
     }
     }
+    }
 
     // ========================================================================
     // 各类菜单、面板网格、Worktree、重命名、删除、侧聊、图片预览与外链确认弹窗
@@ -3322,7 +3327,12 @@ private fun SessionFindBar(
     onClose: () -> Unit,
 ) {
     val colors = Palette.colors
-    Column(modifier = Modifier.fillMaxWidth().background(colors.subtle)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .preserveFocusOnTap()
+            .background(colors.subtle),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -4090,10 +4100,12 @@ private fun SideChatSheet(
         containerColor = colors.card,
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
     ) {
+        ProvideDismissFocusOnTapOutside { dismissFocusModifier ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 340.dp, max = 600.dp)
+                .then(dismissFocusModifier)
                 .imePadding()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 18.dp),
@@ -4236,6 +4248,7 @@ private fun SideChatSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .preserveFocusOnTap()
                     .clip(RoundedCornerShape(16.dp))
                     .background(colors.subtle)
                     .border(0.5.dp, colors.line, RoundedCornerShape(16.dp))
@@ -4280,6 +4293,7 @@ private fun SideChatSheet(
                     KettuIconView(icon = KettuIcon.ArrowUp, size = 16.dp, tint = Color.White)
                 }
             }
+        }
         }
     }
 }

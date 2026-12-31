@@ -206,6 +206,7 @@ import sh.kettu.android.ui.common.LinkTapDecision
 import sh.kettu.android.ui.common.LocalKettuHazeState
 import sh.kettu.android.ui.common.ModalBottomSheet
 import sh.kettu.android.ui.common.ProjectFolderMark
+import sh.kettu.android.ui.common.ProvideDismissFocusOnTapOutside
 import sh.kettu.android.ui.common.ViewerImage
 import sh.kettu.android.ui.common.collectKeyedHostStates
 import sh.kettu.android.ui.common.createRemoteMediaViewerImage
@@ -1391,9 +1392,11 @@ fun BotChatScreen(
     }
 
     CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
+    ProvideDismissFocusOnTapOutside { dismissFocusModifier ->
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .then(dismissFocusModifier)
             .background(colors.app),
     ) {
         DeepSpaceAmbientBackdrop()
@@ -2719,6 +2722,7 @@ fun BotChatScreen(
             }
         }
         }
+    }
     }
     }
 

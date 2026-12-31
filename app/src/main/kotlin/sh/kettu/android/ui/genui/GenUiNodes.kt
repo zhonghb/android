@@ -88,6 +88,7 @@ import sh.kettu.android.ui.common.KettuButtonStyle
 import sh.kettu.android.ui.common.KettuSwitch
 import sh.kettu.android.ui.common.kettuSwitchRow
 import sh.kettu.android.ui.common.KettuTag
+import sh.kettu.android.ui.common.preserveFocusOnTap
 import sh.kettu.android.ui.requests.SelectableOptionCard
 import sh.kettu.android.ui.requests.resolveOptionCardColumns
 import sh.kettu.android.ui.requests.shouldStackSegmentedChoices
@@ -2158,6 +2159,7 @@ private fun GenUiCompactTextField(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
+            .preserveFocusOnTap(enabled = enabled)
             .clip(shape)
             .background(if (enabled) colors.card else colors.subtle.copy(alpha = 0.5f))
             .border(0.5.dp, colors.lineStrong, shape)

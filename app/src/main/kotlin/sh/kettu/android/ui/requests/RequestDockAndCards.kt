@@ -102,6 +102,7 @@ import sh.kettu.android.ui.common.answersPaused
 import sh.kettu.android.ui.common.dropsPausedTaps
 import sh.kettu.android.ui.common.isRejectRequestDecision
 import sh.kettu.android.ui.common.kettuGlass
+import sh.kettu.android.ui.common.preserveFocusOnTap
 import sh.kettu.android.ui.common.rememberKettuHaptics
 import sh.kettu.android.ui.common.view
 import sh.kettu.android.ui.hosts.HostBanner
@@ -3329,6 +3330,7 @@ private fun RequestTextInputBox(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .preserveFocusOnTap()
             .clip(shape)
             .background(colors.card)
             .border(1.dp, colors.control, shape)

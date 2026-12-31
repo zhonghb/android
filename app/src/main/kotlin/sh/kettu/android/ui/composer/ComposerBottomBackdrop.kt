@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import sh.kettu.android.theme.Palette
 import sh.kettu.android.ui.common.bottomSafeResidualPadding
+import sh.kettu.android.ui.common.preserveFocusOnTap
 
 /**
  * Shared bottom translucent fade backdrop behind floating Liquid Glass composer trays and request
@@ -34,7 +35,11 @@ fun ComposerBottomBackdrop(
 ) {
     val baseAlpha = surfaceColor.alpha
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .preserveFocusOnTap(),
+    ) {
         Box(
             modifier = Modifier
                 .matchParentSize()

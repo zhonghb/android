@@ -136,6 +136,7 @@ import sh.kettu.android.ui.common.KettuSegmentedControl
 import sh.kettu.android.ui.common.KettuTag
 import sh.kettu.android.ui.common.LocalKettuHazeState
 import sh.kettu.android.ui.common.ModalBottomSheet
+import sh.kettu.android.ui.common.ProvideDismissFocusOnTapOutside
 import sh.kettu.android.ui.common.StarryGalaxyBackdrop
 import sh.kettu.android.ui.common.StarryGlassCard
 import sh.kettu.android.ui.common.StarryTokens
@@ -1053,7 +1054,12 @@ fun NewSessionScreen(
     val listBottomPadding = with(density) { form.bottomTrayHeightPx.toDp() } + 14.dp
 
     if (embeddedLauncherMode) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        ProvideDismissFocusOnTapOutside { dismissFocusModifier ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(dismissFocusModifier),
+        ) {
             StarrySessionLauncherBody(
                 app = app,
                 form = form,
@@ -1108,11 +1114,14 @@ fun NewSessionScreen(
                     .onSizeChanged { form.bottomTrayHeightPx = it.height },
             )
         }
+        }
     } else {
         CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
+            ProvideDismissFocusOnTapOutside { dismissFocusModifier ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(dismissFocusModifier)
                     .background(colors.app),
             ) {
                 StarryGalaxyBackdrop(imageAlpha = 0.72f)
@@ -1224,6 +1233,7 @@ fun NewSessionScreen(
                     )
                 }
                 }
+            }
             }
         }
     }

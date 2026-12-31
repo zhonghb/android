@@ -49,6 +49,7 @@ import sh.kettu.android.ui.common.applyKettuSandboxDefaults
 import sh.kettu.android.ui.common.escapeJsonForInlineScript
 import sh.kettu.android.ui.common.injectSandboxedHtmlHead
 import sh.kettu.android.ui.common.isSafeInlinePreviewScheme
+import sh.kettu.android.ui.common.preserveFocusOnTap
 import sh.kettu.android.ui.common.sandboxForbiddenResponse
 import sh.kettu.android.ui.common.sandboxHtmlResponse
 import sh.kettu.kit.core.KettuJson
@@ -492,7 +493,8 @@ fun GenUiHtmlSandbox(
     AndroidView(
         modifier = modifier
             .fillMaxWidth()
-            .height(heightDp.dp),
+            .height(heightDp.dp)
+            .preserveFocusOnTap(enabled = !readOnly),
         factory = { ctx ->
             GenUiSandboxedWebView(ctx, gestureGate).apply {
                 setBackgroundColor(AndroidColor.TRANSPARENT)

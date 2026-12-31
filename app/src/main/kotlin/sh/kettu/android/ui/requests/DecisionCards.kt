@@ -101,6 +101,7 @@ import sh.kettu.android.ui.common.KettuTag
 import sh.kettu.android.ui.common.applyKettuSandboxDefaults
 import sh.kettu.android.ui.common.injectSandboxedHtmlHead
 import sh.kettu.android.ui.common.isSafeInlinePreviewScheme
+import sh.kettu.android.ui.common.preserveFocusOnTap
 import sh.kettu.android.ui.common.sandboxForbiddenResponse
 import sh.kettu.android.ui.common.sandboxHtmlResponse
 import sh.kettu.android.ui.hosts.HostBanner
@@ -811,6 +812,7 @@ internal fun DecisionDockBody(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .preserveFocusOnTap()
                     .clip(fieldShape)
                     .background(colors.subtle)
                     .border(

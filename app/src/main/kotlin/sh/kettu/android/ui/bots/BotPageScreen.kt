@@ -113,6 +113,7 @@ import sh.kettu.android.ui.common.LazyListKeyUtils
 import sh.kettu.android.ui.common.LocalDustCoordinator
 import sh.kettu.android.ui.common.LocalKettuHazeState
 import sh.kettu.android.ui.common.ModalBottomSheet
+import sh.kettu.android.ui.common.ProvideDismissFocusOnTapOutside
 import sh.kettu.android.ui.common.StarryGalaxyBackdrop
 import sh.kettu.android.ui.common.StarryTokens
 import sh.kettu.android.ui.common.SwipeRevealRow
@@ -124,6 +125,7 @@ import sh.kettu.android.ui.common.dustAnchor
 import sh.kettu.android.ui.common.kettuGlass
 import sh.kettu.android.ui.common.kettuHazeSource
 import sh.kettu.android.ui.common.kettuPressScale
+import sh.kettu.android.ui.common.preserveFocusOnTap
 import sh.kettu.android.ui.common.rememberKettuHazeState
 import sh.kettu.android.ui.composer.ComposerBottomBackdrop
 import sh.kettu.android.ui.composer.ComposerModeIconButton
@@ -634,9 +636,11 @@ fun BotPageScreen(
     val hazeState = rememberKettuHazeState()
 
     CompositionLocalProvider(LocalKettuHazeState provides hazeState) {
+        ProvideDismissFocusOnTapOutside { dismissFocusModifier ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(dismissFocusModifier)
                 .background(colors.app),
         ) {
             // Full-bleed starry Milky Way galaxy backdrop serving as live Haze blur source.
@@ -1188,6 +1192,7 @@ fun BotPageScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -2019,6 +2024,7 @@ private fun BotPageSearchField(
         modifier = modifier
             .fillMaxWidth()
             .height(40.dp)
+            .preserveFocusOnTap()
             .clip(shape)
             .background(colors.card)
             .border(0.5.dp, colors.line, shape)
